@@ -1049,5 +1049,10 @@ namespace MUnique.OpenMU.Persistence.Initialization.Properties {
         /// <summary>Gets the localized RestrictWarpsOutsideOfOriginalWarpWindowPlugIn_Description text.</summary>
         public static string RestrictWarpsOutsideOfOriginalWarpWindowPlugIn_Description => ResourceManager.GetString("RestrictWarpsOutsideOfOriginalWarpWindowPlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized HideSkillEffectTimesPlugIn_Name text.</summary>
+        public static string HideSkillEffectTimesPlugIn_Name => ResourceManager.GetString("HideSkillEffectTimesPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HideSkillEffectTimesPlugIn_Description text.</summary>
+        public static string HideSkillEffectTimesPlugIn_Description => ResourceManager.GetString("HideSkillEffectTimesPlugIn_Description", resourceCulture)!;
     }
 }

@@ -157,7 +157,7 @@ public class MagicEffectsList : AsyncDisposable
     public async ValueTask AddEffectAsync(MagicEffect effect)
     {
         bool added = false;
-        MagicEffect? refreshed = null;
+        MagicEffect? updatedEffect = null;
         lock (this._sync)
         {
             if (effect.IsDisposed || effect.IsDisposing)
@@ -173,7 +173,7 @@ public class MagicEffectsList : AsyncDisposable
 
             if (this._contains[effect.Id])
             {
-                added = this.UpdateEffect(effect, out refreshed);
+                added = this.UpdateEffect(effect, out updatedEffect);
             }
             else
             {
@@ -197,10 +197,14 @@ public class MagicEffectsList : AsyncDisposable
         else
         {
             effect.Dispose();
+            if (updatedEffect is not null)
+            {
+                await this.InformOwnerAboutUpdateAsync(updatedEffect).ConfigureAwait(false);
+            }
         }
 
         // The owner learns how long its effect lasts, also when a recast only restarted the running effect's timer.
-        if ((added ? effect : refreshed) is { } timedEffect
+        if ((added ? effect : updatedEffect) is { } timedEffect
             && timedEffect.Id < InvisibleEffectStartIndex
             && this._owner is IWorldObserver owner)
         {
@@ -368,15 +372,57 @@ public class MagicEffectsList : AsyncDisposable
     }
 
     /// <summary>
+    /// Tells the owner the new time left and values of its effect, e.g. after a recast or a shortened duration.
+    /// </summary>
+    /// <param name="effect">The active effect.</param>
+    private async ValueTask InformOwnerAboutUpdateAsync(MagicEffect effect)
+    {
+        if (!this.IsActiveEntry(effect) || effect.TimeLeft <= TimeSpan.Zero)
+        {
+            // It ended, was replaced after the change, or was shortened to its end:
+            // its deactivation is (or will soon be) sent. An effect which is removed
+            // after this check is caught by the view, which writes nothing for an
+            // ending effect; whether an update shortly before the end is worth sending
+            // is up to the view, too. An entry is only replaced after its effect started
+            // to dispose, so the entry check is defense in depth, e.g. against a removal
+            // without disposal.
+            return;
+        }
+
+        if (effect.Id < InvisibleEffectStartIndex && this._owner is IWorldObserver observer)
+        {
+            await observer.InvokeViewPlugInAsync<IUpdateMagicEffectPlugIn>(p => p.UpdateMagicEffectAsync(effect, this._owner)).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Determines whether the effect is alive and still the list's entry for its number.
+    /// </summary>
+    /// <param name="effect">The effect.</param>
+    /// <returns><c>true</c>, if the effect is alive and tracked.</returns>
+    private bool IsActiveEntry(MagicEffect effect)
+    {
+        if (effect.IsDisposed || effect.IsDisposing)
+        {
+            return false;
+        }
+
+        lock (this._sync)
+        {
+            return this._activeEffects.TryGetValue(effect.Id, out var entry) && ReferenceEquals(entry, effect);
+        }
+    }
+
+    /// <summary>
     /// Updates the effect.
     /// </summary>
     /// <param name="effect">The effect.</param>
+    /// <param name="updatedEffect">The existing entry, if <paramref name="effect"/> was merged into it: it has a new time and maybe new values.</param>
     /// <returns>True, if <paramref name="effect"/> is now tracked and needs activation; false, if it was merged into (or rejected by) the existing entry.</returns>
-    /// <param name="refreshed">The existing effect whose timer was restarted, if the effect was merged into it.</param>
     /// <remarks>Caller must hold <see cref="_sync"/>.</remarks>
-    private bool UpdateEffect(MagicEffect effect, out MagicEffect? refreshed)
+    private bool UpdateEffect(MagicEffect effect, out MagicEffect? updatedEffect)
     {
-        refreshed = null;
+        updatedEffect = null;
         MagicEffect magicEffect = this._activeEffects[effect.Id];
         if (magicEffect.IsDisposed || magicEffect.IsDisposing)
         {
@@ -405,7 +451,7 @@ public class MagicEffectsList : AsyncDisposable
         //// This doesn't only save traffic, it also looks better in game.
         magicEffect.Duration = effect.Duration;
         magicEffect.ResetTimer();
-        refreshed = magicEffect;
+        updatedEffect = magicEffect;
 
         if (magicEffect.PowerUpElements.Select(e => e.Element)
             .SequenceEqual(effect.PowerUpElements.Select(e => e.Element)))

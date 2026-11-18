@@ -17,6 +17,8 @@ public class MagicEffect : AsyncDisposable
 {
     private readonly Timer _finishTimer;
 
+    private long _finishAtTimestamp;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="MagicEffect"/> class.
     /// </summary>
@@ -44,6 +46,7 @@ public class MagicEffect : AsyncDisposable
         this.PowerUpElements = powerUps;
         this.Definition = definition;
         this.Duration = duration;
+        this.SetFinishAt();
         this._finishTimer = new Timer(this.OnTimerTimeout, null, (int)this.Duration.TotalMilliseconds, Timeout.Infinite);
     }
 
@@ -61,6 +64,20 @@ public class MagicEffect : AsyncDisposable
     /// Gets or sets the duration of the effect.
     /// </summary>
     public TimeSpan Duration { get; set; }
+
+    /// <summary>
+    /// Gets the time remaining before the effect times out.
+    /// </summary>
+    public TimeSpan TimeLeft
+    {
+        get
+        {
+            var remainingTicks = Interlocked.Read(ref this._finishAtTimestamp) - Stopwatch.GetTimestamp();
+            return remainingTicks > 0
+                ? TimeSpan.FromSeconds((double)remainingTicks / Stopwatch.Frequency)
+                : TimeSpan.Zero;
+        }
+    }
 
     /// <summary>
     /// Gets the value.
@@ -98,7 +115,14 @@ public class MagicEffect : AsyncDisposable
             throw new ObjectDisposedException(nameof(MagicEffect));
         }
 
+        this.SetFinishAt();
         this._finishTimer.Change((int)this.Duration.TotalMilliseconds, Timeout.Infinite);
+    }
+
+    private void SetFinishAt()
+    {
+        var ticks = (long)(this.Duration.TotalSeconds * Stopwatch.Frequency);
+        Interlocked.Exchange(ref this._finishAtTimestamp, Stopwatch.GetTimestamp() + ticks);
     }
 
     /// <inheritdoc/>
