@@ -29,7 +29,7 @@ internal class RemoveNpcChatCommand : ChatCommandPlugInBase<IdCommandArgs>
     /// <inheritdoc />
     protected override async ValueTask DoHandleCommandAsync(Player gameMaster, IdCommandArgs arguments)
     {
-        var monster = gameMaster.ObservingBuckets.SelectMany(b => b).OfType<NonPlayerCharacter>().FirstOrDefault(m => m.Id == arguments.Id);
+        var monster = gameMaster.GetObservedLocateables().OfType<NonPlayerCharacter>().FirstOrDefault(m => m.Id == arguments.Id);
         if (monster is null)
         {
             await gameMaster.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.NpcNotFoundById), arguments.Id).ConfigureAwait(false);
