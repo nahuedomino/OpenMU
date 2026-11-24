@@ -47,7 +47,8 @@ public sealed class ItemBoxDroppedPlugIn : IItemDropPlugIn
 
         if (item is not null)
         {
-            var droppedItem = new DroppedItem(item, player.Position, player.CurrentMap!, player);
+            var owners = player.Party?.PartyList.AsEnumerable() ?? player.GetAsEnumerable();
+            var droppedItem = new DroppedItem(item, player.Position, player.CurrentMap!, player, owners);
             await player.CurrentMap!.AddAsync(droppedItem).ConfigureAwait(false);
         }
 
