@@ -107,7 +107,8 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
     {
         if (this.Definition.ObjectKind == NpcObjectKind.Guard
             || this.IsAttackBlockedBySafezone(attacker)
-            || !this.CanBeAttackedBy(attacker))
+            || !this.CanBeAttackedBy(attacker)
+            || this.IsAttackPrevented(attacker))
         {
             return null;
         }
@@ -185,6 +186,13 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
     {
         (this.Attributes as MonsterAttributeHolder)?.ApplyChanges();
     }
+
+    /// <summary>
+    /// Determines whether an <see cref="PlugIns.IAttackPreventionPlugIn"/> prevents the attacker from damaging this NPC.
+    /// </summary>
+    /// <param name="attacker">The attacker.</param>
+    /// <returns><c>true</c>, if the damage is prevented; otherwise, <c>false</c>.</returns>
+    protected bool IsAttackPrevented(IAttacker attacker) => AttackPrevention.IsPrevented(this._plugInManager, attacker, this);
 
     /// <inheritdoc/>
     protected override void Dispose(bool managed)

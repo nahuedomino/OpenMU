@@ -794,7 +794,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         }
 
         if (this.IsAttackBlockedBySafezone(attacker)
-            || this.IsAttackPreventedByPlugIns(attacker))
+            || this.IsAttackPreventedByPlugIns(attacker)
+            || AttackPrevention.IsPrevented(this.GameContext.PlugInManager, attacker, this))
         {
             return null;
         }
@@ -884,18 +885,33 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <inheritdoc/>
     public ValueTask ReflectDamageAsync(IAttacker reflector, uint damage)
     {
+        if (AttackPrevention.IsPrevented(this.GameContext.PlugInManager, reflector, this))
+        {
+            return ValueTask.CompletedTask;
+        }
+
         return this.HitAsync(this.GetHitInfo(damage, DamageAttributes.Reflected, reflector), reflector, null);
     }
 
     /// <inheritdoc/>
     public ValueTask ApplyPoisonDamageAsync(IAttacker initialAttacker, uint damage)
     {
+        if (AttackPrevention.IsPrevented(this.GameContext.PlugInManager, initialAttacker, this))
+        {
+            return ValueTask.CompletedTask;
+        }
+
         return this.HitAsync(new HitInfo(damage, 0, DamageAttributes.Poison), initialAttacker, null);
     }
 
     /// <inheritdoc/>
     public ValueTask ApplyBleedingDamageAsync(IAttacker initialAttacker, uint damage)
     {
+        if (AttackPrevention.IsPrevented(this.GameContext.PlugInManager, initialAttacker, this))
+        {
+            return ValueTask.CompletedTask;
+        }
+
         return this.HitAsync(this.GetHitInfo(damage, DamageAttributes.Undefined, initialAttacker), initialAttacker, null);
     }
 

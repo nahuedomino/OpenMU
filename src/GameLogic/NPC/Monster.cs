@@ -227,18 +227,33 @@ public sealed class Monster : AttackableNpcBase, IAttackable, IAttacker, ISuppor
     /// <inheritdoc />
     public override ValueTask ReflectDamageAsync(IAttacker reflector, uint damage)
     {
+        if (this.IsAttackPrevented(reflector))
+        {
+            return ValueTask.CompletedTask;
+        }
+
         return this.HitAsync(new HitInfo(damage, 0, DamageAttributes.Reflected), reflector, null);
     }
 
     /// <inheritdoc />
     public override ValueTask ApplyPoisonDamageAsync(IAttacker initialAttacker, uint damage)
     {
+        if (this.IsAttackPrevented(initialAttacker))
+        {
+            return ValueTask.CompletedTask;
+        }
+
         return this.HitAsync(new HitInfo(damage, 0, DamageAttributes.Poison), initialAttacker, null);
     }
 
     /// <inheritdoc />
     public override ValueTask ApplyBleedingDamageAsync(IAttacker initialAttacker, uint damage)
     {
+        if (this.IsAttackPrevented(initialAttacker))
+        {
+            return ValueTask.CompletedTask;
+        }
+
         return this.HitAsync(new HitInfo(damage, 0, DamageAttributes.Undefined), initialAttacker, null);
     }
 
