@@ -88,6 +88,12 @@ public class RageSkillAttackAction
             return;
         }
 
+        // Enough mana, AG etc? Validated last, like the other skill actions, so a rejected attack doesn't consume resources.
+        if (!await player.TryConsumeForSkillAsync(skill).ConfigureAwait(false))
+        {
+            return;
+        }
+
         if (explicitTarget is null)
         {
             await player.ForEachWorldObserverAsync<IShowRageAttackPlugIn>(p => p.ShowAttackAsync(player, targets.First(), skillId), true).ConfigureAwait(false);
