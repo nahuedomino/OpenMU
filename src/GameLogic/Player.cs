@@ -644,6 +644,12 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     public DateTime PotionCooldownUntil { get; set; } = DateTime.UtcNow;
 
     /// <summary>
+    /// Gets or sets the cooldown timestamp until no further health potion can be consumed.
+    /// Health potions have their own cooldown, so a longer one doesn't block mana, shield or other potions.
+    /// </summary>
+    public DateTime HealthPotionCooldownUntil { get; set; } = DateTime.UtcNow;
+
+    /// <summary>
     /// Gets or sets the timestamp of when the shield hiatus was last accrued.
     /// </summary>
     public DateTime LastShieldRecoveryHiatusAccrual { get; set; } = DateTime.UtcNow;

@@ -28,6 +28,10 @@ public abstract class ComplexPotionConsumeHandlerPlugIn : BaseConsumeHandlerPlug
     {
         if (await base.ConsumeItemAsync(player, item, targetItem, fruitUsage).ConfigureAwait(false))
         {
+            // Use the configuration of the registered health and shield potion plug-ins (recover percentage and cooldown),
+            // instead of the defaults of our own instances.
+            this._healthPotionConsumeHandlerPlugIn.Configuration = GetConfiguration(player, this._healthPotionConsumeHandlerPlugIn);
+            this._shieldPotionConsumeHandlerPlugIn.Configuration = GetConfiguration(player, this._shieldPotionConsumeHandlerPlugIn);
             await this._healthPotionConsumeHandlerPlugIn.RecoverAsync(player, item).ConfigureAwait(false);
             await this._shieldPotionConsumeHandlerPlugIn.RecoverAsync(player, item).ConfigureAwait(false);
             return true;
@@ -39,7 +43,15 @@ public abstract class ComplexPotionConsumeHandlerPlugIn : BaseConsumeHandlerPlug
     /// <inheritdoc />
     protected override bool CheckPreconditions(Player player, Item item)
     {
+        // It recovers health and shield, so both cooldowns must have passed.
         return base.CheckPreconditions(player, item)
-               && player.PotionCooldownUntil <= DateTime.UtcNow;
+               && player.PotionCooldownUntil <= DateTime.UtcNow
+               && player.HealthPotionCooldownUntil <= DateTime.UtcNow;
+    }
+
+    private static RecoverConsumeHandlerConfiguration? GetConfiguration(Player player, RecoverConsumeHandlerPlugIn ownHandler)
+    {
+        var registered = player.GameContext.PlugInManager.GetStrategy<ItemIdentifier, IItemConsumeHandlerPlugIn>(((IItemConsumeHandlerPlugIn)ownHandler).Key) as RecoverConsumeHandlerPlugIn;
+        return registered?.Configuration ?? ownHandler.Configuration;
     }
 }

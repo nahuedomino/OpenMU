@@ -71,14 +71,29 @@ public abstract class RecoverConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn, IS
             _ = this.RecoverByStepsAsync(player, delayReduction, configuration, totalRecoverAmount);
         }
 
-        player.PotionCooldownUntil = DateTime.UtcNow.Add(this.Configuration.CooldownTime);
+        var cooldownUntil = DateTime.UtcNow.Add(this.Configuration.CooldownTime);
+        if (this.IsHealthPotion)
+        {
+            player.HealthPotionCooldownUntil = cooldownUntil;
+        }
+        else
+        {
+            player.PotionCooldownUntil = cooldownUntil;
+        }
     }
+
+    /// <summary>
+    /// Gets a value indicating whether this handler recovers health, so it uses
+    /// <see cref="Player.HealthPotionCooldownUntil"/> instead of <see cref="Player.PotionCooldownUntil"/>.
+    /// </summary>
+    internal bool IsHealthPotion => this.CurrentAttribute == Stats.CurrentHealth;
 
     /// <inheritdoc />
     protected override bool CheckPreconditions(Player player, Item item)
     {
+        var cooldownUntil = this.IsHealthPotion ? player.HealthPotionCooldownUntil : player.PotionCooldownUntil;
         return base.CheckPreconditions(player, item)
-               && player.PotionCooldownUntil <= DateTime.UtcNow;
+               && cooldownUntil <= DateTime.UtcNow;
     }
 
     /// <summary>

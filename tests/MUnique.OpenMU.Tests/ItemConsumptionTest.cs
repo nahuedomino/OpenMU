@@ -442,6 +442,60 @@ public class ItemConsumptionTest
     }
 
     /// <summary>
+    /// Tests that a health potion's cooldown blocks the next health potion, but not a mana potion.
+    /// </summary>
+    [Test]
+    public async ValueTask HealthPotionCooldownDoesNotBlockManaPotionAsync()
+    {
+        var player = await this.GetPlayerAsync().ConfigureAwait(false);
+        var item = this.GetItem();
+        item.Durability = 5;
+        await player.Inventory!.AddItemAsync(ItemSlot, item).ConfigureAwait(false);
+        var healthHandler = new LargeHealthPotionConsumeHandlerPlugIn();
+        healthHandler.Configuration = healthHandler.CreateDefaultConfig() as RecoverConsumeHandlerConfiguration;
+        healthHandler.Configuration!.CooldownTime = TimeSpan.FromSeconds(2);
+
+        Assert.That(await healthHandler.ConsumeItemAsync(player, item, null, FruitUsage.Undefined).ConfigureAwait(false), Is.True);
+        Assert.That(await healthHandler.ConsumeItemAsync(player, item, null, FruitUsage.Undefined).ConfigureAwait(false), Is.False);
+        Assert.That(await new LargeManaPotionConsumeHandler().ConsumeItemAsync(player, item, null, FruitUsage.Undefined).ConfigureAwait(false), Is.True);
+        Assert.That(player.HealthPotionCooldownUntil, Is.GreaterThan(DateTime.UtcNow.AddSeconds(1.5)));
+    }
+
+    /// <summary>
+    /// Tests that a mana potion's cooldown doesn't block a health potion.
+    /// </summary>
+    [Test]
+    public async ValueTask ManaPotionCooldownDoesNotBlockHealthPotionAsync()
+    {
+        var player = await this.GetPlayerAsync().ConfigureAwait(false);
+        var item = this.GetItem();
+        item.Durability = 5;
+        await player.Inventory!.AddItemAsync(ItemSlot, item).ConfigureAwait(false);
+
+        Assert.That(await new LargeManaPotionConsumeHandler().ConsumeItemAsync(player, item, null, FruitUsage.Undefined).ConfigureAwait(false), Is.True);
+        Assert.That(await new LargeHealthPotionConsumeHandlerPlugIn().ConsumeItemAsync(player, item, null, FruitUsage.Undefined).ConfigureAwait(false), Is.True);
+    }
+
+    /// <summary>
+    /// Tests that a complex potion (health and shield) waits for the health potion cooldown.
+    /// </summary>
+    [Test]
+    public async ValueTask ComplexPotionWaitsForHealthPotionCooldownAsync()
+    {
+        var player = await this.GetPlayerAsync().ConfigureAwait(false);
+        var item = this.GetItem();
+        item.Durability = 5;
+        await player.Inventory!.AddItemAsync(ItemSlot, item).ConfigureAwait(false);
+        player.HealthPotionCooldownUntil = DateTime.UtcNow.AddSeconds(2);
+
+        Assert.That(await new LargeComplexPotionConsumeHandlerPlugIn().ConsumeItemAsync(player, item, null, FruitUsage.Undefined).ConfigureAwait(false), Is.False);
+
+        player.HealthPotionCooldownUntil = DateTime.UtcNow;
+        Assert.That(await new LargeComplexPotionConsumeHandlerPlugIn().ConsumeItemAsync(player, item, null, FruitUsage.Undefined).ConfigureAwait(false), Is.True);
+        Assert.That(player.HealthPotionCooldownUntil, Is.GreaterThan(DateTime.UtcNow));
+    }
+
+    /// <summary>
     /// Tests that the Potion of Bless applies the magic effect with the default number when the plugin isn't configured.
     /// </summary>
     [Test]
