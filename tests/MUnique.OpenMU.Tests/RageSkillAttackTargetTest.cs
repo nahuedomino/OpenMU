@@ -1,4 +1,4 @@
-// <copyright file="RageSkillAttackTargetTest.cs" company="MUnique">
+﻿// <copyright file="RageSkillAttackTargetTest.cs" company="MUnique">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -65,7 +65,7 @@ internal class RageSkillAttackTargetTest
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         player.Position = new Point(10, 10);
-        await player.SkillList!.AddLearnedSkillAsync(new Skill { Number = 263, Range = 5 }).ConfigureAwait(false);
+        await player.SkillList!.AddLearnedSkillAsync(new Persistence.BasicModel.Skill { Number = 263, Range = 5 }).ConfigureAwait(false);
 
         var farMonster = CreateMonster(player, new Point(18, 10));
         var nearMonster = CreateMonster(player, new Point(12, 10));
@@ -88,7 +88,7 @@ internal class RageSkillAttackTargetTest
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         player.Position = new Point(10, 10);
-        await player.SkillList!.AddLearnedSkillAsync(new Skill { Number = 263, Range = 5 }).ConfigureAwait(false);
+        await player.SkillList!.AddLearnedSkillAsync(new Persistence.BasicModel.Skill { Number = 263, Range = 5 }).ConfigureAwait(false);
 
         var monster = CreateMonster(player, new Point(17, 10));
         await player.CurrentMap!.AddAsync(monster).ConfigureAwait(false);
