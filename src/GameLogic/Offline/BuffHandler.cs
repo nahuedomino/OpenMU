@@ -285,9 +285,8 @@ public sealed class BuffHandler
             }
 
             if (!this.NeedsPartyBuff(member, skillEntry)
-                || !this._player.IsInRange(member.Position, skillEntry.Skill!.Range + 2)
-                || !member.CheckSkillTargetRestrictions(this._player, skillEntry.Skill)
-                || !this.IsAllowedInMiniGame(skillEntry.Skill, member))
+                || !member.CheckSkillTargetRestrictions(this._player, skillEntry.Skill!)
+                || !this.IsAllowedInMiniGame(skillEntry.Skill!, member))
             {
                 continue;
             }
@@ -315,7 +314,7 @@ public sealed class BuffHandler
     /// </summary>
     private bool NeedsBuff(IAttackable target, SkillEntry skillEntry)
     {
-        if (!this.IsTargetReachable(target))
+        if (!this.IsTargetReachable(target, skillEntry))
         {
             return false;
         }
@@ -335,7 +334,7 @@ public sealed class BuffHandler
     /// </summary>
     private bool NeedsPartyBuff(IAttackable target, SkillEntry skillEntry)
     {
-        if (!this.IsTargetReachable(target))
+        if (!this.IsTargetReachable(target, skillEntry))
         {
             return false;
         }
@@ -369,12 +368,15 @@ public sealed class BuffHandler
                || skill.TargetRestriction == SkillTargetRestriction.Self;
     }
 
-    private bool IsTargetReachable(IAttackable target)
+    private bool IsTargetReachable(IAttackable target, SkillEntry skillEntry)
     {
         // The range only compares the coordinates, so a party member on another map could be in range, too.
+        // Like a player buffing by hand, the skill's own reach counts, not the hunting range of the helper:
+        // with a hunting range of 1, an offline elf buffed only the members standing right next to her.
         return target.IsActive()
                && target.CurrentMap == this._player.CurrentMap
-               && this._player.IsInRange(target, this._config!.HuntingRange);
+               && (ReferenceEquals(target, this._player)
+                   || this._player.IsInRange(target, (skillEntry.Skill?.Range ?? 0) + HealingHandler.SupportSkillRangeTolerance));
     }
 
     private bool IsEffectActive(IAttackable target, SkillEntry skillEntry)

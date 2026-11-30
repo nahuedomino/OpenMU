@@ -356,6 +356,46 @@ public class BuffHandlerTests
         }
     }
 
+    /// <summary>
+    /// Tests that a party member is buffed within the skill's reach (3 + 2 tiles) even with a hunting range of 1,
+    /// as a player would buff by hand; with a hunting range of 1 an offline elf buffed only her neighbours.
+    /// </summary>
+    /// <param name="distance">The distance of the member in tiles.</param>
+    /// <param name="buffed">Whether the member is expected to be buffed.</param>
+    [TestCase(5, true)]
+    [TestCase(6, false)]
+    public async ValueTask PartyMemberIsBuffedWithinTheSkillRangeAsync(int distance, bool buffed)
+    {
+        var player = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);
+        var member = await PlayerTestHelper.CreatePlayerAsync(this._gameContext).ConfigureAwait(false);
+        var skill = await AddSelfBuffSkillAsync(player, manaCost: 10, SkillTarget.Explicit).ConfigureAwait(false);
+        player.Attributes![Stats.CurrentHealth] = 100;
+        player.Attributes[Stats.CurrentMana] = 100;
+        var map = CreateMap(1);
+        player.SetCurrentMapSilently(map);
+        member.SetCurrentMapSilently(map);
+        player.Position = new Point(100, 100);
+        member.Position = new Point((byte)(100 + distance), 100);
+        player.IsAlive = true;
+        member.IsAlive = true;
+        var party = this._gameContext.PartyManager.CreateParty();
+        await party.AddAsync(player).ConfigureAwait(false);
+        await party.AddAsync(member).ConfigureAwait(false);
+        var handler = new BuffHandler(player, new MuHelperSettings { BuffSkill0Id = skill.Number, HuntingRange = 1, SupportParty = true });
+
+        try
+        {
+            Assert.That(await handler.PerformBuffsAsync().ConfigureAwait(false), Is.False);
+            Assert.That(await handler.PerformBuffsAsync().ConfigureAwait(false), Is.EqualTo(!buffed));
+            Assert.That(member.MagicEffectList.HasEffect(skill.MagicEffectDef!), Is.EqualTo(buffed));
+        }
+        finally
+        {
+            await player.MagicEffectList.ClearAllEffectsAsync().ConfigureAwait(false);
+            await member.MagicEffectList.ClearAllEffectsAsync().ConfigureAwait(false);
+        }
+    }
+
     private static GameMap CreateMap(short number)
     {
         return new GameMap(new Persistence.BasicModel.GameMapDefinition { Number = number }, TimeSpan.FromMinutes(1), 8);

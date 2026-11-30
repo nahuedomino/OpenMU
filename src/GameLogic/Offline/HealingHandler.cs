@@ -41,6 +41,12 @@ public sealed class HealingHandler
         ItemConstants.SmallManaPotion,
     ];
 
+    /// <summary>
+    /// The tiles a party member may stand beyond the support skill's range, like for the party buffs
+    /// (see <see cref="BuffHandler"/>).
+    /// </summary>
+    internal const int SupportSkillRangeTolerance = 2;
+
     /// <summary>Drink a mana potion once mana falls below this share, so casters can keep casting.</summary>
     private const int ManaThresholdPercent = 30;
 
@@ -79,7 +85,7 @@ public sealed class HealingHandler
     {
         if (this.IsHealthBelowThreshold(this._player, this._config!.HealThresholdPercent))
         {
-            var healSkill = this.FindSkillByType(SkillType.Regeneration);
+            var healSkill = this.FindHealthHealSkill();
             if (healSkill is not null && this._config.AutoHeal)
             {
                 await this._player.ForEachWorldObserverAsync<IShowSkillAnimationPlugIn>(
@@ -121,11 +127,15 @@ public sealed class HealingHandler
             return;
         }
 
-        var healSkill = this.FindSkillByType(SkillType.Regeneration);
+        var healSkill = this.FindHealthHealSkill();
         if (healSkill is null)
         {
             return;
         }
+
+        // Like a player healing by hand, the skill's own reach counts, not the hunting range of the helper:
+        // a support character with a small hunting range would otherwise never heal anyone.
+        var healRange = healSkill.Skill!.Range + SupportSkillRangeTolerance;
 
         foreach (var member in party.PartyList.OfType<Player>())
         {
@@ -134,7 +144,9 @@ public sealed class HealingHandler
                 continue;
             }
 
-            if (!member.IsActive() || !this._player.IsInRange(member, this._config!.HuntingRange))
+            if (!member.IsActive()
+                || member.CurrentMap != this._player.CurrentMap
+                || !this._player.IsInRange(member, healRange))
             {
                 continue;
             }
@@ -185,8 +197,15 @@ public sealed class HealingHandler
         }
     }
 
-    private SkillEntry? FindSkillByType(SkillType type)
+    /// <summary>
+    /// Finds the skill which restores health, e.g. the elf's Heal. Recovery is a regeneration skill as well,
+    /// but restores the shield (SD) only: picking it because it comes first in the skill list made an elf
+    /// cast it on herself on every tick while her health stayed low, so she never drank a potion either.
+    /// </summary>
+    private SkillEntry? FindHealthHealSkill()
     {
-        return this._player.SkillList?.Skills.FirstOrDefault(s => s.Skill?.SkillType == type);
+        return this._player.SkillList?.Skills.FirstOrDefault(s =>
+            s.Skill is { SkillType: SkillType.Regeneration, MagicEffectDef: { } effect }
+            && effect.PowerUpDefinitions.Any(p => p.TargetAttribute == Stats.CurrentHealth));
     }
 }
