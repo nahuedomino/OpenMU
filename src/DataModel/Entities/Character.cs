@@ -109,7 +109,12 @@ public class Character
     /// <summary>
     /// Gets or sets the name.
     /// </summary>
+    /// <remarks>
+    /// The database column and the game client allow 10 characters; without the limit here, a longer
+    /// value entered in the admin panel failed only when saving, with a database error.
+    /// </remarks>
     [Required]
+    [StringLength(10)]
     public string Name { get; set; } = string.Empty;
 
     /// <summary>

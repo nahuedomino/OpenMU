@@ -53,7 +53,12 @@ public class Account
     /// <summary>
     /// Gets or sets the unique login name.
     /// </summary>
+    /// <remarks>
+    /// The database column and the game client allow 10 characters; without the limit here, a longer
+    /// value entered in the admin panel failed only when saving, with a database error.
+    /// </remarks>
     [Required]
+    [StringLength(10)]
     public string LoginName { get; set; } = string.Empty;
 
     /// <summary>
