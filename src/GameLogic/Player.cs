@@ -1803,7 +1803,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     {
         this._summon.RegisterHit(attacker);
         var healthDamage = hitInfo.HealthDamage;
-        int oversd = (int)(this.Attributes![Stats.CurrentShield] - hitInfo.ShieldDamage);
+        var hadShield = this.Attributes![Stats.CurrentShield] > 0;
+        int oversd = (int)(this.Attributes[Stats.CurrentShield] - hitInfo.ShieldDamage);
         if (oversd < 0)
         {
             this.Attributes[Stats.CurrentShield] = 0;
@@ -1830,6 +1831,12 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         if (attacker is IWorldObserver observer)
         {
             await observer.InvokeViewPlugInAsync<IShowHitPlugIn>(p => p.ShowHitAsync(this, hitInfo)).ConfigureAwait(false);
+        }
+
+        if (hadShield && hitInfo.ShieldDamage > 0 && this.Attributes[Stats.CurrentShield] <= 0)
+        {
+            // The shield broke: everybody around sees it shatter (the client's 0x11 effect, a breaking glass bubble).
+            await this.ForEachWorldObserverAsync<IShowEffectPlugIn>(p => p.ShowEffectAsync(this, IShowEffectPlugIn.EffectType.ShieldLost), true).ConfigureAwait(false);
         }
 
         this.GameContext.PlugInManager.GetPlugInPoint<IAttackableGotHitPlugIn>()?.AttackableGotHit(this, attacker, hitInfo);
