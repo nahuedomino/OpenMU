@@ -961,6 +961,19 @@ public static class AttackableExtensions
             return;
         }
 
+        if (target is Player sleeper
+            && magicEffectDefinition.PowerUpDefinitions.Any(e => e.TargetAttribute == Stats.IsAsleep))
+        {
+            // MU Volta: a player woken up can't be put to sleep again for a while (Player.SleepImmunity).
+            var now = DateTime.UtcNow;
+            if (now < sleeper.SleepImmuneUntil)
+            {
+                return;
+            }
+
+            sleeper.SleepImmuneUntil = now + durationSpan + Player.SleepImmunity;
+        }
+
         MagicEffect magicEffect;
         if (magicEffectDefinition.PowerUpDefinitions.Any(e => e.TargetAttribute == Stats.IsPoisoned))
         {

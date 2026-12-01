@@ -656,6 +656,16 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     public ConcurrentDictionary<short, DateTime> SkillReadyAt { get; } = new();
 
     /// <summary>
+    /// Gets the time a player stays immune to sleep after a sleep ends (MU Volta: no chain-sleeping in PvP).
+    /// </summary>
+    public static TimeSpan SleepImmunity { get; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Gets or sets until when this player can't be put to sleep: <see cref="SleepImmunity"/> after its last sleep.
+    /// </summary>
+    public DateTime SleepImmuneUntil { get; set; } = DateTime.MinValue;
+
+    /// <summary>
     /// Gets or sets the timestamp of when the shield hiatus was last accrued.
     /// </summary>
     public DateTime LastShieldRecoveryHiatusAccrual { get; set; } = DateTime.UtcNow;
@@ -860,6 +870,9 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         if (this.Attributes[Stats.IsAsleep] > 0)
         {
             await this.MagicEffectList.ClearAllEffectsProducingSpecificStatAsync(Stats.IsAsleep).ConfigureAwait(false);
+
+            // Woken early by the hit: the immunity counts from now.
+            this.SleepImmuneUntil = DateTime.UtcNow + SleepImmunity;
         }
 
         if (Rand.NextRandomBool(this.Attributes[Stats.FullyRecoverHealthAfterHitChance]))

@@ -306,6 +306,15 @@ public class TargetedSkillDefaultPlugin : TargetedSkillPluginBase
 
                 if (skill.SkillType == SkillType.Buff)
                 {
+                    // Sleep on a player only where an attack on it would be allowed.
+                    if (target is Player targetPlayer
+                        && targetPlayer != player
+                        && skill.MagicEffectDef.PowerUpDefinitions.Any(e => e.TargetAttribute == Stats.IsAsleep)
+                        && targetPlayer.IsHostileActionPrevented(player))
+                    {
+                        continue;
+                    }
+
                     await target.ApplyMagicEffectAsync(player, skillEntry).ConfigureAwait(false);
                     success = true;
                 }
