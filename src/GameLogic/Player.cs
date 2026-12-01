@@ -800,6 +800,26 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         await this.OnDeathAsync(null).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Determines whether the attacker may not attack this player, or put a hostile effect on it (an area debuff like
+    /// Weakness or Innovation): the safezone, the attack restriction and prevention plugins (MU Volta: area PvP only on
+    /// the aimed opponent, never on party members) and disabled PvP.
+    /// </summary>
+    /// <param name="attacker">The attacker.</param>
+    /// <returns><c>true</c>, if the attacker may not; otherwise, <c>false</c>.</returns>
+    public bool IsHostileActionPrevented(IAttacker attacker)
+    {
+        if (this.IsAttackBlockedBySafezone(attacker)
+            || this.IsAttackPreventedByPlugIns(attacker)
+            || AttackPrevention.IsPrevented(this.GameContext.PlugInManager, attacker, this))
+        {
+            return true;
+        }
+
+        return !this.GameContext.PvpEnabled && this.CurrentMap?.Definition.BattleZone == null &&
+               this.CurrentMiniGame?.AllowPlayerKilling is false;
+    }
+
     /// <inheritdoc/>
     public async ValueTask<HitInfo?> AttackByAsync(IAttacker attacker, SkillEntry? skill, bool isCombo, double damageFactor = 1.0, bool? isFinalStreakHit = null)
     {
@@ -808,15 +828,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             throw new InvalidOperationException("AttributeSystem not set.");
         }
 
-        if (this.IsAttackBlockedBySafezone(attacker)
-            || this.IsAttackPreventedByPlugIns(attacker)
-            || AttackPrevention.IsPrevented(this.GameContext.PlugInManager, attacker, this))
-        {
-            return null;
-        }
-
-        if (!this.GameContext.PvpEnabled && this.CurrentMap?.Definition.BattleZone == null &&
-            this.CurrentMiniGame?.AllowPlayerKilling is false)
+        if (this.IsHostileActionPrevented(attacker))
         {
             return null;
         }

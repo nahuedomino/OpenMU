@@ -306,6 +306,16 @@ public class AreaSkillAttackAction
 
         if (skill.SkillType == SkillType.Buff)
         {
+            // An area buff skill (Weakness, Innovation) puts a debuff on its targets: on a player only where an attack
+            // would be allowed, so never on a party member or a bystander.
+            if (skill.AreaSkillSettings is not null
+                && target is Player targetPlayer
+                && targetPlayer != player
+                && targetPlayer.IsHostileActionPrevented(player))
+            {
+                return;
+            }
+
             await target.ApplyMagicEffectAsync(player, skillEntry).ConfigureAwait(false);
             return;
         }
