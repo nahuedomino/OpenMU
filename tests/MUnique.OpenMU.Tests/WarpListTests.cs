@@ -160,6 +160,50 @@ public class WarpListTests
     }
 
     /// <summary>
+    /// Tests that an outlaw (1st stage player killer or worse) can't warp and pays nothing
+    /// (MU Volta: same rule as the client's move window).
+    /// </summary>
+    /// <param name="state">The hero state.</param>
+    [TestCase(DataModel.Entities.HeroState.PlayerKiller1stStage)]
+    [TestCase(DataModel.Entities.HeroState.PlayerKiller2ndStage)]
+    public async Task OutlawCantWarpAsync(DataModel.Entities.HeroState state)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.Money = 100000;
+        player.SelectedCharacter!.State = state;
+        var warp = CreateWarp(1, "Lorencia", 0, 1, 10000);
+
+        await new WarpAction().WarpToAsync(player, warp).ConfigureAwait(false);
+
+        var view = Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!);
+        view.Verify(v => v.ShowMessageAsync(WarpAction.OutlawCantWarpMessage, MessageType.BlueNormal), Times.Once);
+        Assert.That(player.Money, Is.EqualTo(100000));
+    }
+
+    /// <summary>
+    /// Tests which hero states may warp: a kill warning still may, outlaws may not, game masters always may.
+    /// </summary>
+    /// <param name="state">The hero state.</param>
+    /// <param name="gameMaster">If set to <c>true</c>, the character is a game master.</param>
+    /// <returns><c>true</c> if the warp is refused.</returns>
+    [TestCase(DataModel.Entities.HeroState.Normal, false, ExpectedResult = false)]
+    [TestCase(DataModel.Entities.HeroState.PlayerKillWarning, false, ExpectedResult = false)]
+    [TestCase(DataModel.Entities.HeroState.PlayerKiller1stStage, false, ExpectedResult = true)]
+    [TestCase(DataModel.Entities.HeroState.PlayerKiller2ndStage, false, ExpectedResult = true)]
+    [TestCase(DataModel.Entities.HeroState.PlayerKiller2ndStage, true, ExpectedResult = false)]
+    public async Task<bool> OutlawWarpRuleAsync(DataModel.Entities.HeroState state, bool gameMaster)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.SelectedCharacter!.State = state;
+        if (gameMaster)
+        {
+            player.SelectedCharacter.CharacterStatus = DataModel.Entities.CharacterStatus.GameMaster;
+        }
+
+        return WarpAction.IsOutlawBlockedFromWarping(player);
+    }
+
+    /// <summary>
     /// Tests that a game master isn't refused a warp which isn't warpable.
     /// </summary>
     [Test]

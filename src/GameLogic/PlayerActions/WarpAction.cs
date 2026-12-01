@@ -17,6 +17,11 @@ using MUnique.OpenMU.Interfaces;
 public class WarpAction
 {
     /// <summary>
+    /// The message an outlaw gets when it tries to warp.
+    /// </summary>
+    internal const string OutlawCantWarpMessage = "Outlaws can't warp. Wait until your outlaw status is gone.";
+
+    /// <summary>
     /// Warps the player.
     /// </summary>
     /// <param name="player">The player.</param>
@@ -26,6 +31,12 @@ public class WarpAction
         if (!warpInfo.IsWarpable && player.SelectedCharacter?.CharacterStatus != CharacterStatus.GameMaster)
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.WarpOnlyForGameMasters)).ConfigureAwait(false);
+            return;
+        }
+
+        if (IsOutlawBlockedFromWarping(player))
+        {
+            await player.ShowBlueMessageAsync(OutlawCantWarpMessage).ConfigureAwait(false);
             return;
         }
 
@@ -49,6 +60,20 @@ public class WarpAction
         {
             await player.ShowBlueMessageAsync(errorMessage).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Gets whether the player is an outlaw (1st stage player killer or worse) and may not warp (MU Volta).
+    /// The client's move window already refuses it; this also covers /move and modified clients.
+    /// Game masters may still warp.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c> if the warp is refused.</returns>
+    internal static bool IsOutlawBlockedFromWarping(Player player)
+    {
+        return player.SelectedCharacter is { } character
+            && character.CharacterStatus != CharacterStatus.GameMaster
+            && character.State >= HeroState.PlayerKiller1stStage;
     }
 
     private bool CheckRequirements(Player player, WarpInfo warpInfo, [MaybeNullWhen(true)] out string errorMessage)
