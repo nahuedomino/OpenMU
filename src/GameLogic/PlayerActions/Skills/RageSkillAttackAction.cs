@@ -4,6 +4,7 @@
 
 namespace MUnique.OpenMU.GameLogic.PlayerActions.Skills;
 
+using System.Runtime.CompilerServices;
 using MUnique.OpenMU.GameLogic.Views;
 using MUnique.OpenMU.GameLogic.Views.World;
 using MUnique.OpenMU.Pathfinding;
@@ -27,6 +28,123 @@ public class RageSkillAttackAction
     public const byte RangeTolerance = 2;
 
     private const int HitsPerTarget = 2;
+
+    /// <summary>
+    /// The skill number of Chain Drive.
+    /// </summary>
+    public const short ChainDriveNumber = 262;
+
+    /// <summary>
+    /// The skill number of the Chain Drive Strengthener (master skill).
+    /// </summary>
+    public const short ChainDriveStrengthenerNumber = 558;
+
+    /// <summary>
+    /// The minimum time between two dashes of the same player. The Chain Drive animation is longer,
+    /// so a normal fighter never hits it; it stops repeated requests from moving a player around for free,
+    /// because the cast request doesn't consume mana itself.
+    /// </summary>
+    public static readonly TimeSpan MinimumDashInterval = TimeSpan.FromMilliseconds(500);
+
+    private static readonly ConditionalWeakTable<Player, StrongBox<DateTime>> LastDashes = new();
+
+    /// <summary>
+    /// Determines whether the skill dashes the fighter next to its target before the hits, like Chain Drive.
+    /// </summary>
+    /// <param name="skillNumber">The skill number.</param>
+    /// <returns><c>true</c> if the skill dashes to the target; otherwise, <c>false</c>.</returns>
+    public static bool DashesToTarget(short skillNumber) => skillNumber is ChainDriveNumber or ChainDriveStrengthenerNumber;
+
+    /// <summary>
+    /// Gets the tile where a dash from <paramref name="from"/> to <paramref name="target"/> lands:
+    /// the tile next to the target which is nearest to the fighter, so it ends up in front of the target.
+    /// </summary>
+    /// <param name="from">The fighter's position.</param>
+    /// <param name="target">The target's position.</param>
+    /// <param name="canLandOn">Whether the fighter can stand on a tile.</param>
+    /// <returns>The landing tile, or <c>null</c> if the fighter is already next to the target or no tile next to it fits.</returns>
+    public static Point? GetDashLanding(Point from, Point target, Func<Point, bool> canLandOn)
+    {
+        if (Math.Abs(from.X - target.X) <= 1 && Math.Abs(from.Y - target.Y) <= 1)
+        {
+            return null;
+        }
+
+        var candidates = new List<Point>(8);
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            for (int dy = -1; dy <= 1; dy++)
+            {
+                var x = target.X + dx;
+                var y = target.Y + dy;
+                if ((dx == 0 && dy == 0) || x is < 0 or > byte.MaxValue || y is < 0 or > byte.MaxValue)
+                {
+                    continue;
+                }
+
+                candidates.Add(new Point((byte)x, (byte)y));
+            }
+        }
+
+        foreach (var candidate in candidates.OrderBy(c => c.EuclideanDistanceSquaredTo(from)).ThenBy(c => c.X).ThenBy(c => c.Y))
+        {
+            if (canLandOn(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Dashes the player next to the target if the skill does that (Chain Drive), before its hits.
+    /// The player is moved instantly on the server; the game clients of the player and the observers
+    /// slide the character from where it's drawn to the new tile.
+    /// </summary>
+    /// <param name="player">The attacking player.</param>
+    /// <param name="target">The explicit target.</param>
+    /// <param name="skill">The used skill.</param>
+    /// <returns><c>true</c> if the player dashed; otherwise, <c>false</c>.</returns>
+    public static async ValueTask<bool> TryDashToTargetAsync(Player player, IAttackable target, Skill skill)
+    {
+        if (!DashesToTarget(skill.Number)
+            || player.CurrentMap is not { } map
+            || target.CurrentMap != map
+            || !target.IsActive()
+            || player.IsTeleporting
+            || !target.IsInRange(player.Position, skill.Range + RangeTolerance))
+        {
+            return false;
+        }
+
+        if (!await AttackActionValidator.CanAttackAsync(player, skill).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        var now = DateTime.UtcNow;
+        var lastDash = LastDashes.GetValue(player, _ => new StrongBox<DateTime>(DateTime.MinValue));
+        if (now - lastDash.Value < MinimumDashInterval)
+        {
+            return false;
+        }
+
+        var from = player.Position;
+        var terrain = map.Terrain;
+        var landing = GetDashLanding(
+            from,
+            target.Position,
+            p => terrain.WalkMap[p.X, p.Y] && !terrain.SafezoneMap[p.X, p.Y] && terrain.HasLineOfSight(from, p));
+        if (landing is null)
+        {
+            return false;
+        }
+
+        lastDash.Value = now;
+        await player.MoveAsync(landing.Value).ConfigureAwait(false);
+        return true;
+    }
 
     /// <summary>
     /// Selects the targets of a rage attack: the explicit target first, then the

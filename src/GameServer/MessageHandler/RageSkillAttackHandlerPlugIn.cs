@@ -42,6 +42,10 @@ internal class RageSkillAttackHandlerPlugIn : IPacketHandlerPlugIn
             return;
         }
 
+        // Chain Drive dashes the fighter next to the target before its hits (GMO). The client's own
+        // position request (InstantMoveRequest) is ignored, because its handler is off against teleport cheats.
+        await RageSkillAttackAction.TryDashToTargetAsync(player, target, skill.Skill).ConfigureAwait(false);
+
         await player.ForEachWorldObserverAsync<IShowRageAttackPlugIn>(p => p.ShowAttackAsync(player, target, skillId), true).ConfigureAwait(false);
     }
 }
