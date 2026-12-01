@@ -4,6 +4,7 @@
 
 namespace MUnique.OpenMU.GameLogic;
 
+using MUnique.OpenMU.GameLogic.PlayerActions.Trade;
 using MUnique.OpenMU.Persistence;
 
 /// <summary>
@@ -247,7 +248,10 @@ internal sealed class PlayerStorages
             }
         }
 
-        inventory.ItemStorage.Money = backupInventory.Money;
+        // Only the zen of the trade window goes back. Restoring the zen of the backup instead would
+        // revert every other change of the balance since the backup was created.
+        inventory.ItemStorage.Money = BaseTradeAction.MoneyAfterReturn(inventory.ItemStorage.Money, this._player.TradingMoney);
+        this._player.TradingMoney = 0;
         this.BackupInventory = null;
         this.TemporaryStorage = null;
     }

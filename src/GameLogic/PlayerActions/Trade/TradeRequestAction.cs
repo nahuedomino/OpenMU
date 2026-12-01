@@ -25,6 +25,13 @@ public class TradeRequestAction
             return false;
         }
 
+        if (BaseTradeAction.HasOpenStore(player) || BaseTradeAction.HasOpenStore(partner))
+        {
+            // See PlayerState.AllowsPersonalStoreTransactions why a store and a trade exclude each other.
+            player.Logger.LogWarning("{0} or the requested player {1} has an open store, cannot trade.", player.Name, partner.Name);
+            return false;
+        }
+
         if (player.ViewPlugIns.GetPlugIn<IShowTradeRequestPlugIn>() is null || partner.ViewPlugIns.GetPlugIn<IShowTradeRequestAnswerPlugIn>() is null)
         {
             return false;
