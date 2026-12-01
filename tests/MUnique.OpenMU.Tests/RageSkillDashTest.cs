@@ -5,7 +5,9 @@
 namespace MUnique.OpenMU.Tests;
 
 using Moq;
+using MUnique.OpenMU.AttributeSystem;
 using MUnique.OpenMU.DataModel.Configuration;
+using MUnique.OpenMU.DataModel.Entities;
 using MUnique.OpenMU.GameLogic;
 using MUnique.OpenMU.GameLogic.Attributes;
 using MUnique.OpenMU.GameLogic.NPC;
@@ -133,6 +135,48 @@ internal class RageSkillDashTest
     }
 
     /// <summary>
+    /// Tests that the dash itself doesn't consume mana and AG; the hits of the skill do.
+    /// </summary>
+    [Test]
+    public async ValueTask DashConsumesNothingAsync()
+    {
+        var (player, monster, skill) = await CreateAsync(262, new Point(104, 100)).ConfigureAwait(false);
+
+        await RageSkillAttackAction.TryDashToTargetAsync(player, monster, skill).ConfigureAwait(false);
+
+        Assert.That(player.Attributes![Stats.CurrentMana], Is.EqualTo(100));
+        Assert.That(player.Attributes[Stats.CurrentAbility], Is.EqualTo(100));
+    }
+
+    /// <summary>
+    /// Tests that a fighter without the mana for Chain Drive doesn't dash.
+    /// </summary>
+    [Test]
+    public async ValueTask NoDashWithoutManaAsync()
+    {
+        var (player, monster, skill) = await CreateAsync(262, new Point(104, 100), mana: 14).ConfigureAwait(false);
+
+        var dashed = await RageSkillAttackAction.TryDashToTargetAsync(player, monster, skill).ConfigureAwait(false);
+
+        Assert.That(dashed, Is.False);
+        Assert.That(player.Position, Is.EqualTo(new Point(100, 100)));
+    }
+
+    /// <summary>
+    /// Tests that a fighter without the AG for Chain Drive doesn't dash.
+    /// </summary>
+    [Test]
+    public async ValueTask NoDashWithoutAbilityAsync()
+    {
+        var (player, monster, skill) = await CreateAsync(262, new Point(104, 100), ability: 19).ConfigureAwait(false);
+
+        var dashed = await RageSkillAttackAction.TryDashToTargetAsync(player, monster, skill).ConfigureAwait(false);
+
+        Assert.That(dashed, Is.False);
+        Assert.That(player.Position, Is.EqualTo(new Point(100, 100)));
+    }
+
+    /// <summary>
     /// Tests that the fighter doesn't dash into a safezone tile.
     /// </summary>
     [Test]
@@ -154,11 +198,13 @@ internal class RageSkillDashTest
         Assert.That(player.Position, Is.EqualTo(new Point(100, 100)));
     }
 
-    private static async ValueTask<(Player Player, Monster Monster, Skill Skill)> CreateAsync(short skillNumber, Point monsterPosition)
+    private static async ValueTask<(Player Player, Monster Monster, SkillEntry Skill)> CreateAsync(short skillNumber, Point monsterPosition, float mana = 100, float ability = 100)
     {
         var gameContext = GameContextTestHelper.CreateGameContext();
         var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
         var skill = new Persistence.BasicModel.Skill { Number = skillNumber, Range = 4, DamageType = DamageType.Physical };
+        skill.ConsumeRequirements.Add(new Persistence.BasicModel.AttributeRequirement { Attribute = Stats.CurrentMana, MinimumValue = 15 });
+        skill.ConsumeRequirements.Add(new Persistence.BasicModel.AttributeRequirement { Attribute = Stats.CurrentAbility, MinimumValue = 20 });
         await player.SkillList!.AddLearnedSkillAsync(skill).ConfigureAwait(false);
 
         var monsterDefinition = new MonsterDefinition { Id = Guid.NewGuid(), ObjectKind = NpcObjectKind.Monster };
@@ -179,6 +225,10 @@ internal class RageSkillDashTest
         monster.Initialize();
         await map.AddAsync(monster).ConfigureAwait(false);
         await player.MoveAsync(new Point(100, 100)).ConfigureAwait(false);
-        return (player, monster, skill);
+        player.Attributes![Stats.MaximumMana] = 1000;
+        player.Attributes[Stats.CurrentMana] = mana;
+        player.Attributes.AddElement(new SimpleElement(1000, AggregateType.AddRaw), Stats.MaximumAbility);
+        player.Attributes[Stats.CurrentAbility] = ability;
+        return (player, monster, player.SkillList.GetSkill((ushort)skillNumber)!);
     }
 }

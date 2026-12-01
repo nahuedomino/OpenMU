@@ -1267,6 +1267,14 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     }
 
     /// <summary>
+    /// Determines whether the player could use the skill now: its requirements are met, it's not cooling
+    /// down and the player has its <see cref="Skill.ConsumeRequirements"/> (e.g. mana and AG). Nothing is consumed.
+    /// </summary>
+    /// <param name="skillEntry">The skill entry.</param>
+    /// <returns><c>true</c> if <see cref="TryConsumeForSkillAsync"/> would succeed now; otherwise, <c>false</c>.</returns>
+    public bool CanConsumeForSkill(SkillEntry skillEntry) => this.CanConsumeForSkill(skillEntry, DateTime.UtcNow);
+
+    /// <summary>
     /// Tries to consume the <see cref="Skill.ConsumeRequirements"/> of a skill.
     /// </summary>
     /// <param name="skillEntry">The skill entry of the skill which should get performed.</param>
@@ -1276,30 +1284,13 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// </returns>
     public async ValueTask<bool> TryConsumeForSkillAsync(SkillEntry skillEntry)
     {
-        if (skillEntry.Skill is not { } skill)
-        {
-            return false;
-        }
-
-        if (!this.CompliesRequirements(skill))
+        var now = DateTime.UtcNow;
+        if (!this.CanConsumeForSkill(skillEntry, now) || skillEntry.Skill is not { } skill)
         {
             return false;
         }
 
         var cooldown = SkillCooldowns.Of(skill);
-        var now = DateTime.UtcNow;
-        if (cooldown > TimeSpan.Zero
-            && this.SkillReadyAt.TryGetValue(skill.Number, out var readyAt)
-            && now + SkillCooldowns.Tolerance < readyAt)
-        {
-            return false;
-        }
-
-        if (skill.ConsumeRequirements.Any(r => this.GetRequiredValue(r, skillEntry) > this.Attributes![r.Attribute]))
-        {
-            return false;
-        }
-
         foreach (var requirement in skill.ConsumeRequirements)
         {
             this.Attributes![requirement.Attribute] -= this.GetRequiredValue(requirement, skillEntry);
@@ -1311,6 +1302,28 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         }
 
         return true;
+    }
+
+    private bool CanConsumeForSkill(SkillEntry skillEntry, DateTime now)
+    {
+        if (skillEntry.Skill is not { } skill || this.Attributes is null)
+        {
+            return false;
+        }
+
+        if (!this.CompliesRequirements(skill))
+        {
+            return false;
+        }
+
+        if (SkillCooldowns.Of(skill) > TimeSpan.Zero
+            && this.SkillReadyAt.TryGetValue(skill.Number, out var readyAt)
+            && now + SkillCooldowns.Tolerance < readyAt)
+        {
+            return false;
+        }
+
+        return !skill.ConsumeRequirements.Any(r => this.GetRequiredValue(r, skillEntry) > this.Attributes[r.Attribute]);
     }
 
     /// <summary>

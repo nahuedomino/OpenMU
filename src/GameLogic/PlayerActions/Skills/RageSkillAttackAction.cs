@@ -104,11 +104,16 @@ public class RageSkillAttackAction
     /// </summary>
     /// <param name="player">The attacking player.</param>
     /// <param name="target">The explicit target.</param>
-    /// <param name="skill">The used skill.</param>
+    /// <param name="skillEntry">The used skill.</param>
     /// <returns><c>true</c> if the player dashed; otherwise, <c>false</c>.</returns>
-    public static async ValueTask<bool> TryDashToTargetAsync(Player player, IAttackable target, Skill skill)
+    /// <remarks>
+    /// The cast request itself doesn't consume mana and AG (the hits do), but the player needs to have them,
+    /// so the dash can't be used for free movement.
+    /// </remarks>
+    public static async ValueTask<bool> TryDashToTargetAsync(Player player, IAttackable target, SkillEntry skillEntry)
     {
-        if (!DashesToTarget(skill.Number)
+        if (skillEntry.Skill is not { } skill
+            || !DashesToTarget(skill.Number)
             || player.CurrentMap is not { } map
             || target.CurrentMap != map
             || !target.IsActive()
@@ -118,7 +123,8 @@ public class RageSkillAttackAction
             return false;
         }
 
-        if (!await AttackActionValidator.CanAttackAsync(player, skill).ConfigureAwait(false))
+        if (!player.CanConsumeForSkill(skillEntry)
+            || !await AttackActionValidator.CanAttackAsync(player, skill).ConfigureAwait(false))
         {
             return false;
         }
