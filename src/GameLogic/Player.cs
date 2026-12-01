@@ -5,6 +5,7 @@
 namespace MUnique.OpenMU.GameLogic;
 
 using System;
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Globalization;
 using System.Threading;
@@ -650,6 +651,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     public DateTime HealthPotionCooldownUntil { get; set; } = DateTime.UtcNow;
 
     /// <summary>
+    /// Gets when the player may cast a skill with a cooldown (<see cref="SkillCooldowns"/>) again, by skill number.
+    /// </summary>
+    public ConcurrentDictionary<short, DateTime> SkillReadyAt { get; } = new();
+
+    /// <summary>
     /// Gets or sets the timestamp of when the shield hiatus was last accrued.
     /// </summary>
     public DateTime LastShieldRecoveryHiatusAccrual { get; set; } = DateTime.UtcNow;
@@ -1255,6 +1261,15 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             return false;
         }
 
+        var cooldown = SkillCooldowns.Of(skill);
+        var now = DateTime.UtcNow;
+        if (cooldown > TimeSpan.Zero
+            && this.SkillReadyAt.TryGetValue(skill.Number, out var readyAt)
+            && now + SkillCooldowns.Tolerance < readyAt)
+        {
+            return false;
+        }
+
         if (skill.ConsumeRequirements.Any(r => this.GetRequiredValue(r, skillEntry) > this.Attributes![r.Attribute]))
         {
             return false;
@@ -1263,6 +1278,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         foreach (var requirement in skill.ConsumeRequirements)
         {
             this.Attributes![requirement.Attribute] -= this.GetRequiredValue(requirement, skillEntry);
+        }
+
+        if (cooldown > TimeSpan.Zero)
+        {
+            this.SkillReadyAt[skill.Number] = now + cooldown;
         }
 
         return true;
