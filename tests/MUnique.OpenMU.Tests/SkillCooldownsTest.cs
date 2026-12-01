@@ -14,23 +14,6 @@ using MUnique.OpenMU.GameLogic.Attributes;
 internal class SkillCooldownsTest
 {
     /// <summary>
-    /// Chaotic Diseier can't be cast again within 0.5 s (less the tolerance), and the refused cast costs nothing.
-    /// </summary>
-    [Test]
-    public async ValueTask ChaoticDiseierWaitsHalfASecondAsync()
-    {
-        var (player, entry) = await CreatePlayerWithSkillAsync(SkillCooldowns.ChaoticDiseier).ConfigureAwait(false);
-
-        Assert.That(await player.TryConsumeForSkillAsync(entry).ConfigureAwait(false), Is.True);
-        Assert.That(await player.TryConsumeForSkillAsync(entry).ConfigureAwait(false), Is.False);
-        Assert.That(player.Attributes![Stats.CurrentMana], Is.EqualTo(75));
-
-        await Task.Delay(500).ConfigureAwait(false);
-        Assert.That(await player.TryConsumeForSkillAsync(entry).ConfigureAwait(false), Is.True);
-        Assert.That(player.Attributes[Stats.CurrentMana], Is.EqualTo(50));
-    }
-
-    /// <summary>
     /// Sleep and its master skill wait 10 s between casts.
     /// </summary>
     /// <param name="number">The skill number.</param>
@@ -46,12 +29,14 @@ internal class SkillCooldownsTest
     }
 
     /// <summary>
-    /// A skill without a cooldown can be cast right again.
+    /// A skill without a cooldown can be cast right again, Chaotic Diseier (238) too since it hits once per cast.
     /// </summary>
-    [Test]
-    public async ValueTask OtherSkillsHaveNoCooldownAsync()
+    /// <param name="number">The skill number.</param>
+    [TestCase(236)]
+    [TestCase(238)]
+    public async ValueTask OtherSkillsHaveNoCooldownAsync(short number)
     {
-        var (player, entry) = await CreatePlayerWithSkillAsync(236).ConfigureAwait(false);
+        var (player, entry) = await CreatePlayerWithSkillAsync(number).ConfigureAwait(false);
 
         Assert.That(await player.TryConsumeForSkillAsync(entry).ConfigureAwait(false), Is.True);
         Assert.That(await player.TryConsumeForSkillAsync(entry).ConfigureAwait(false), Is.True);

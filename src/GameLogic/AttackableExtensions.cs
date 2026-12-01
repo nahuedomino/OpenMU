@@ -266,7 +266,8 @@ public static class AttackableExtensions
                 }
             }
 
-            dmg = (int)(dmg * multiplier * damageFactor);
+            var classFactor = MagicGladiatorPvpDamage.Of(attackerPlayer?.SelectedCharacter?.CharacterClass?.Number, skill.Skill?.Number ?? 0, isPvp);
+            dmg = (int)(dmg * multiplier * damageFactor * classFactor);
         }
         else if (attacker.Attributes[Stats.IsDinorantEquipped] > 0)
         {
