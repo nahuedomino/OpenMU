@@ -10,7 +10,8 @@ using MUnique.OpenMU.DataModel.Configuration;
 /// <summary>
 /// The least time between two casts of a skill by the same player (MU Volta).
 /// Chaotic Diseier hit too often in PvP with a high attack speed, so it waits 0.5 s; the server accepts a cast
-/// 50 ms early, so the network's jitter doesn't drop casts the client paced right.
+/// 50 ms early, so the network's jitter doesn't drop casts the client paced right. Sleep (and its master skill) waits
+/// 10 s: its 5 s sleep plus the target's 5 s immunity.
 /// </summary>
 public static class SkillCooldowns
 {
@@ -20,6 +21,16 @@ public static class SkillCooldowns
     public const short ChaoticDiseier = 238;
 
     /// <summary>
+    /// The number of Sleep (Summoner).
+    /// </summary>
+    public const short Sleep = 219;
+
+    /// <summary>
+    /// The number of Sleep Strengthener (Summoner master skill that replaces Sleep).
+    /// </summary>
+    public const short SleepStrengthener = 454;
+
+    /// <summary>
     /// How much earlier than its cooldown the server still accepts a cast.
     /// </summary>
     public static readonly TimeSpan Tolerance = TimeSpan.FromMilliseconds(50);
@@ -27,6 +38,8 @@ public static class SkillCooldowns
     private static readonly FrozenDictionary<short, TimeSpan> Cooldowns = new Dictionary<short, TimeSpan>
     {
         [ChaoticDiseier] = TimeSpan.FromMilliseconds(500),
+        [Sleep] = TimeSpan.FromSeconds(10),
+        [SleepStrengthener] = TimeSpan.FromSeconds(10),
     }.ToFrozenDictionary();
 
     /// <summary>

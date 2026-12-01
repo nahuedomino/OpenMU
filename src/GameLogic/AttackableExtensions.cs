@@ -955,14 +955,21 @@ public static class AttackableExtensions
             }
         }
 
+        var isSleepOnPlayer = target is Player
+            && magicEffectDefinition.PowerUpDefinitions.Any(e => e.TargetAttribute == Stats.IsAsleep);
+        if (isSleepOnPlayer)
+        {
+            // MU Volta: the cap applies after the target's level was subtracted (Player.SleepMaximumDuration).
+            finalDuration = Math.Min(finalDuration, (float)Player.SleepMaximumDuration.TotalSeconds);
+        }
+
         TimeSpan durationSpan = TimeSpan.FromSeconds(finalDuration);
         if (durationSpan < TimeSpan.FromSeconds(1))
         {
             return;
         }
 
-        if (target is Player sleeper
-            && magicEffectDefinition.PowerUpDefinitions.Any(e => e.TargetAttribute == Stats.IsAsleep))
+        if (isSleepOnPlayer && target is Player sleeper)
         {
             // MU Volta: a player woken up can't be put to sleep again for a while (Player.SleepImmunity).
             var now = DateTime.UtcNow;

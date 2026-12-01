@@ -656,6 +656,12 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     public ConcurrentDictionary<short, DateTime> SkillReadyAt { get; } = new();
 
     /// <summary>
+    /// Gets the longest a player sleeps (MU Volta). It caps the PvP duration after the target's level has been
+    /// subtracted, so a high level target still sleeps up to this long instead of about one second.
+    /// </summary>
+    public static TimeSpan SleepMaximumDuration { get; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
     /// Gets the time a player stays immune to sleep after a sleep ends (MU Volta: no chain-sleeping in PvP).
     /// </summary>
     public static TimeSpan SleepImmunity { get; } = TimeSpan.FromSeconds(5);

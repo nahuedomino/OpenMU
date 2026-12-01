@@ -31,6 +31,21 @@ internal class SkillCooldownsTest
     }
 
     /// <summary>
+    /// Sleep and its master skill wait 10 s between casts.
+    /// </summary>
+    /// <param name="number">The skill number.</param>
+    [TestCase(SkillCooldowns.Sleep)]
+    [TestCase(SkillCooldowns.SleepStrengthener)]
+    public async ValueTask SleepWaitsTenSecondsAsync(short number)
+    {
+        var (player, entry) = await CreatePlayerWithSkillAsync(number).ConfigureAwait(false);
+
+        Assert.That(await player.TryConsumeForSkillAsync(entry).ConfigureAwait(false), Is.True);
+        Assert.That(await player.TryConsumeForSkillAsync(entry).ConfigureAwait(false), Is.False);
+        Assert.That(player.SkillReadyAt[number] - DateTime.UtcNow, Is.GreaterThan(TimeSpan.FromSeconds(9.5)));
+    }
+
+    /// <summary>
     /// A skill without a cooldown can be cast right again.
     /// </summary>
     [Test]
