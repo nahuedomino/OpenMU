@@ -347,6 +347,12 @@ namespace MUnique.OpenMU.Persistence.Initialization.Properties {
                 return ResourceManager.GetString("DataInitialization095d_Name", resourceCulture);
             }
         }
+        /// <summary>Gets the localized SecondClassItemRequirementUpdatePlugIn_Name text.</summary>
+        public static string SecondClassItemRequirementUpdatePlugIn_Name => ResourceManager.GetString("SecondClassItemRequirementUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SecondClassItemRequirementUpdatePlugIn_Description text.</summary>
+        public static string SecondClassItemRequirementUpdatePlugIn_Description => ResourceManager.GetString("SecondClassItemRequirementUpdatePlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized AddCrescentMoonSlashForDarkKnight_Name text.</summary>
         public static string AddCrescentMoonSlashForDarkKnight_Name => ResourceManager.GetString("AddCrescentMoonSlashForDarkKnight_Name", resourceCulture)!;
 
