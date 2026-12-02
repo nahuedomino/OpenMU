@@ -139,6 +139,7 @@ public class CharacterMoveTest
         var position = player.Position;
         var offPathPoint = new Point(position.X, (byte)(position.Y + maxAllowedOffset + 1));
         Assert.That(walkPoints, Does.Not.Contain(offPathPoint), "The test needs a position the walk doesn't pass through.");
+        Assert.That(player.CurrentMap!.Terrain.WalkMap[offPathPoint.X, offPathPoint.Y], Is.True, "The test needs a walkable position.");
 
         await HandleStopPacketAsync(player, offPathPoint).ConfigureAwait(false);
 
@@ -158,32 +159,33 @@ public class CharacterMoveTest
     /// the character slide.
     /// </summary>
     [Test]
-    public async ValueTask TestStopPositionOutsideOfTheWalkWithinTheStartOffsetIsToleratedAsync()
+    public async ValueTask TestStopPositionOutsideOfTheWalkWithinTheStartOffsetIsTakenAsync()
     {
         var player = await this.DoTheSlowWalkAsync().ConfigureAwait(false);
         var walkPoints = await GetWalkPointsAsync(player).ConfigureAwait(false);
         var position = player.Position;
         var offPathPoint = new Point(position.X, (byte)(position.Y - 3));
         Assert.That(walkPoints, Does.Not.Contain(offPathPoint), "The test needs a position the walk doesn't pass through.");
+        Assert.That(player.CurrentMap!.Terrain.WalkMap[offPathPoint.X, offPathPoint.Y], Is.True, "The test needs a walkable position.");
 
         await HandleStopPacketAsync(player, offPathPoint).ConfigureAwait(false);
 
         Assert.Multiple(() =>
         {
             Assert.That(player.IsWalking, Is.False);
-            Assert.That(player.Position, Is.EqualTo(position));
+            Assert.That(player.Position, Is.EqualTo(offPathPoint));
         });
         Mock.Get(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!)
             .Verify(p => p.ObjectMovedAsync(player, MoveType.Instant), Times.Never);
     }
 
     /// <summary>
-    /// Tests if a player standing still isn't told anything when its client reports a position
-    /// up to the offset a walk may start from us: every swing reports the position, and a correction
-    /// would drop the attack animation.
+    /// Tests if a walkable position a standing player's client reports, up to the offset a walk may start
+    /// from us, is taken over without telling the player: every basic attack reports the position, and a
+    /// correction would drop the attack animation, while keeping ours left client and server apart.
     /// </summary>
     [Test]
-    public async ValueTask TestStandingPlayerReportingAPositionWithinTheStartOffsetIsLeftAloneAsync()
+    public async ValueTask TestStandingPlayerReportingAPositionWithinTheStartOffsetIsTakenAsync()
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         player.Position = StartPoint;
@@ -191,7 +193,7 @@ public class CharacterMoveTest
         await HandleStopPacketAsync(player, new Point((byte)(StartPoint.X + 3), StartPoint.Y)).ConfigureAwait(false);
         await HandleStopPacketAsync(player, new Point((byte)(StartPoint.X + 5), StartPoint.Y)).ConfigureAwait(false);
 
-        Assert.That(player.Position, Is.EqualTo(StartPoint));
+        Assert.That(player.Position, Is.EqualTo(new Point((byte)(StartPoint.X + 5), StartPoint.Y)));
         Mock.Get(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!)
             .Verify(p => p.ObjectMovedAsync(player, It.IsAny<MoveType>()), Times.Never);
     }
@@ -282,12 +284,39 @@ public class CharacterMoveTest
     }
 
     /// <summary>
-    /// Tests if a player standing still isn't told anything when its client reports our
-    /// position or the next tile: every swing reports the position, and a correction would drop the
-    /// attack animation.
+    /// Tests if a standing player whose client reports a blocked position within the start offset is
+    /// told where we have it, instead of being left apart from us.
     /// </summary>
     [Test]
-    public async ValueTask TestStandingPlayerReportingTheNextTileIsLeftAloneAsync()
+    public async ValueTask TestStandingPlayerReportingABlockedPositionIsResynchronizedAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.Position = StartPoint;
+        var blocked = new Point((byte)(StartPoint.X + 3), StartPoint.Y);
+        var walkMap = player.CurrentMap!.Terrain.WalkMap;
+        var wasWalkable = walkMap[blocked.X, blocked.Y];
+        walkMap[blocked.X, blocked.Y] = false;
+        try
+        {
+            await HandleStopPacketAsync(player, blocked).ConfigureAwait(false);
+        }
+        finally
+        {
+            walkMap[blocked.X, blocked.Y] = wasWalkable;
+        }
+
+        Assert.That(player.Position, Is.EqualTo(StartPoint));
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!)
+            .Verify(p => p.ObjectMovedAsync(player, MoveType.Instant), Times.Once);
+    }
+
+    /// <summary>
+    /// Tests if a player standing still isn't told anything when its client reports our
+    /// position or the next tile, and the next tile is taken: every swing reports the position, and a
+    /// correction would drop the attack animation.
+    /// </summary>
+    [Test]
+    public async ValueTask TestStandingPlayerReportingTheNextTileIsTakenAsync()
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         player.Position = StartPoint;
@@ -295,7 +324,7 @@ public class CharacterMoveTest
         await HandleStopPacketAsync(player, StartPoint).ConfigureAwait(false);
         await HandleStopPacketAsync(player, new Point((byte)(StartPoint.X + 1), (byte)(StartPoint.Y + 1))).ConfigureAwait(false);
 
-        Assert.That(player.Position, Is.EqualTo(StartPoint));
+        Assert.That(player.Position, Is.EqualTo(new Point((byte)(StartPoint.X + 1), (byte)(StartPoint.Y + 1))));
         Mock.Get(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!)
             .Verify(p => p.ObjectMovedAsync(player, It.IsAny<MoveType>()), Times.Never);
     }

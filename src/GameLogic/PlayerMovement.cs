@@ -288,12 +288,9 @@ internal sealed class PlayerMovement : IDisposable
         var walkTarget = this.WalkTarget;
         await this._walker.StopAsync().ConfigureAwait(false);
         var position = this._player.Position;
-        if (stopPoint.EuclideanDistanceTo(position) <= this.GetTolerableStopOffset())
+        if (await this.TryTakeOverReportedPositionAsync(currentMap, stopPoint).ConfigureAwait(false))
         {
-            // The client is only a few tiles apart, which is plausible with some lag. The walk ends at our
-            // position and only the others in view are told, so the player isn't pulled back.
-            this._player.Logger.LogDebug("StopWalkAtAsync: Player reported it stopped walking at {0}, which can't be taken (walk to {1}). Ended the walk at {2}; the difference is tolerated.", stopPoint, walkTarget, position);
-            await this.MoveOnMapAsync(currentMap, position, MoveType.Instant, notifyMovedObject: false).ConfigureAwait(false);
+            this._player.Logger.LogDebug("StopWalkAtAsync: Player reported it stopped walking at {0}, off its walk to {1}. Took it over from {2}.", stopPoint, walkTarget, position);
             return;
         }
 
@@ -482,15 +479,16 @@ internal sealed class PlayerMovement : IDisposable
     }
 
     /// <summary>
-    /// The player stood still and its client reports another position. If it's further than
-    /// the next tile, everybody (the player included) is told where we have it.
+    /// The player stood still and its client reports another position. A walkable position within the
+    /// offset a walk may start from us is taken over; otherwise everybody (the player included) is told
+    /// where we have it.
     /// </summary>
     /// <param name="map">The current map.</param>
     /// <param name="reportedPoint">The position the client reports.</param>
     private async ValueTask ResynchronizeIfApartAsync(GameMap map, Point reportedPoint)
     {
         var position = this._player.Position;
-        if (reportedPoint.EuclideanDistanceTo(position) <= this.GetTolerableStopOffset())
+        if (reportedPoint == position || await this.TryTakeOverReportedPositionAsync(map, reportedPoint).ConfigureAwait(false))
         {
             return;
         }
@@ -594,6 +592,31 @@ internal sealed class PlayerMovement : IDisposable
     {
         var config = this._player.GameContext.FeaturePlugIns.GetPlugIn<SpeedHackDetectPlugIn>()?.Configuration;
         return config?.MaxAllowedWalkStartOffset ?? DefaultMaxAllowedWalkStartOffset;
+    }
+
+    /// <summary>
+    /// Takes over a position the client reports when it stops (every basic attack does), if it's walkable
+    /// and within the offset a walk may start from us. Keeping our own position instead left the client
+    /// and the server apart without telling anybody: the others in view saw the player swing from a few
+    /// tiles away, and the next walk started too far off and counted as a speed hack warning.
+    /// The player isn't told: it told us where it is, and a correction would drop its attack animation.
+    /// The distance is charged to the speed check like a step, so this can't be used to travel.
+    /// </summary>
+    /// <param name="map">The current map.</param>
+    /// <param name="reportedPoint">The position the client reports.</param>
+    /// <returns><c>true</c> if our position now matches the client; otherwise, <c>false</c>.</returns>
+    private async ValueTask<bool> TryTakeOverReportedPositionAsync(GameMap map, Point reportedPoint)
+    {
+        var previousPosition = this._player.Position;
+        if (reportedPoint.EuclideanDistanceTo(previousPosition) > this.GetTolerableStopOffset()
+            || !map.Terrain.WalkMap[reportedPoint.X, reportedPoint.Y])
+        {
+            return false;
+        }
+
+        await this.MoveOnMapAsync(map, reportedPoint, MoveType.Instant, notifyMovedObject: false).ConfigureAwait(false);
+        this.ReportTakenOverPosition(previousPosition, reportedPoint);
+        return true;
     }
 
     /// <summary>

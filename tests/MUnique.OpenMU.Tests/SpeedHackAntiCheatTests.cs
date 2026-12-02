@@ -94,12 +94,13 @@ public class SpeedHackAntiCheatTests
     }
 
     /// <summary>
-    /// Tests that the tolerated distance of a position reported by a standing player follows the
-    /// configured walk start offset, but is never smaller than the next tile.
+    /// Tests that the distance up to which a walkable position reported by a standing player is taken
+    /// over follows the configured walk start offset, but is never smaller than the next tile.
+    /// Further away, we keep our position and correct the client.
     /// </summary>
     /// <param name="configuredOffset">The configured maximum walk start offset.</param>
     /// <param name="reportedOffset">The distance of the reported position from the server position.</param>
-    /// <param name="isTolerated"><c>true</c> if the client isn't corrected.</param>
+    /// <param name="isTolerated"><c>true</c> if the position is taken over and the client isn't corrected.</param>
     [TestCase(5, 5, true)]
     [TestCase(5, 6, false)]
     [TestCase(2, 2, true)]
@@ -118,7 +119,7 @@ public class SpeedHackAntiCheatTests
 
         var objectMovedPlugIn = player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>();
         Mock.Get<IObjectMovedPlugIn>(objectMovedPlugIn!).Verify(m => m.ObjectMovedAsync(player, MoveType.Instant), isTolerated ? Times.Never() : Times.Once());
-        Assert.That(player.Position, Is.EqualTo(StartPoint));
+        Assert.That(player.Position, Is.EqualTo(isTolerated ? reported : StartPoint));
     }
 
     /// <summary>
