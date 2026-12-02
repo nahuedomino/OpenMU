@@ -31,4 +31,21 @@ public static class AttackPrevention
         plugInPoint.CheckAttack(attacker, defender, eventArgs);
         return eventArgs.Cancel;
     }
+
+    /// <summary>
+    /// Determines whether the attacker may not damage or push the target: for a player target the same checks as
+    /// <see cref="Player.IsHostileActionPrevented"/> (safezone, attack restriction and prevention plugins, disabled
+    /// PvP), for other targets the <see cref="IAttackPreventionPlugIn"/>s. MU Volta: e.g. party members aren't hit by
+    /// area skills, so they must neither block projectiles nor be pushed away.
+    /// </summary>
+    /// <param name="plugInManager">The plugin manager, if available.</param>
+    /// <param name="attacker">The attacker.</param>
+    /// <param name="target">The target.</param>
+    /// <returns><c>true</c>, if the attacker may not damage the target; otherwise, <c>false</c>.</returns>
+    public static bool IsHostileActionPrevented(PlugInManager? plugInManager, IAttacker attacker, IAttackable target)
+    {
+        return target is Player player
+            ? player.IsHostileActionPrevented(attacker)
+            : IsPrevented(plugInManager, attacker, target);
+    }
 }

@@ -29,6 +29,12 @@ public class EarthShakeSkillPlugIn : IAreaSkillPlugIn
             return;
         }
 
+        if (AttackPrevention.IsHostileActionPrevented((attacker as Player)?.GameContext.PlugInManager, attacker, target))
+        {
+            // MU Volta: targets the attacker may not damage (e.g. party members) aren't pushed away either.
+            return;
+        }
+
         skillEntry.ThrowNotInitializedProperty(skillEntry.Skill is null, nameof(skillEntry.Skill));
 
         var startingPoint = attacker.Position;

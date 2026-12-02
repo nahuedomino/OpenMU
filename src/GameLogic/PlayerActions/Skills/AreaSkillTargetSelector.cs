@@ -7,6 +7,7 @@ namespace MUnique.OpenMU.GameLogic.PlayerActions.Skills;
 using System.Collections.Concurrent;
 using MUnique.OpenMU.DataModel.Configuration;
 using MUnique.OpenMU.GameLogic.NPC;
+using MUnique.OpenMU.GameLogic.PlugIns;
 using MUnique.OpenMU.GameLogic.Views;
 using MUnique.OpenMU.Pathfinding;
 
@@ -125,6 +126,33 @@ public static class AreaSkillTargetSelector
     internal static FrustumBasedTargetFilter GetLaneFilter(AreaSkillSettings settings)
     {
         return FrustumFilters.GetOrAdd(settings, static s => new FrustumBasedTargetFilter(s.FrustumStartWidth, s.FrustumEndWidth, s.FrustumDistance, s.ProjectileCount > 0 ? s.ProjectileCount : 1));
+    }
+
+    /// <summary>
+    /// Determines whether the projectile can hit the target: its lane covers the target, or (MU Volta) an
+    /// <see cref="IProjectileLaneCoveragePlugIn"/> lets every projectile hit a target which is close enough and
+    /// inside the frustum.
+    /// </summary>
+    /// <param name="player">The attacking player.</param>
+    /// <param name="skill">The skill.</param>
+    /// <param name="filter">The lane filter of the skill.</param>
+    /// <param name="origin">The position from which the projectiles were shot.</param>
+    /// <param name="target">The target.</param>
+    /// <param name="rotation">The rotation of the attack.</param>
+    /// <param name="projectileIndex">The index of the projectile.</param>
+    /// <param name="extraProjectiles">The number of extra projectiles.</param>
+    /// <returns><c>true</c> if the projectile can hit the target.</returns>
+    internal static bool IsInProjectileLane(Player player, Skill skill, FrustumBasedTargetFilter filter, ILocateable origin, IAttackable target, byte rotation, int projectileIndex, int extraProjectiles)
+    {
+        if (filter.IsTargetWithinBounds(origin, target, rotation, projectileIndex, extraProjectiles))
+        {
+            return true;
+        }
+
+        return filter.ProjectileCount > 1
+               && player.GameContext.PlugInManager.GetStrategy<short, IProjectileLaneCoveragePlugIn>(skill.Number) is { } coverage
+               && filter.IsTargetWithinBounds(origin, target, rotation)
+               && coverage.IsCoveredByAllProjectiles(player, target, origin.Position.EuclideanDistanceTo(target.Position));
     }
 
     /// <summary>

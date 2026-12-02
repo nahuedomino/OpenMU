@@ -256,7 +256,7 @@ public sealed class DeferredHitScheduler
             // during the projectile flight can still drop a strafing target,
             // but that is geometrically honest: it left the projectile lane.
             // For a single projectile this falls back to the plain lane check.
-            if (!laneFilter.IsTargetWithinBounds(this._origin, target, this._rotation, projectileIndex, this._extraProjectiles))
+            if (!AreaSkillTargetSelector.IsInProjectileLane(this._player, skill, laneFilter, this._origin, target, this._rotation, projectileIndex, this._extraProjectiles))
             {
                 this.LogDrop(skill, target, "left projectile lane");
                 return false;

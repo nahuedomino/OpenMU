@@ -81,13 +81,14 @@ public class AreaSkillAttackAction
     /// Determines whether the specified target can be scheduled for a hit.
     /// </summary>
     /// <param name="target">The potential target.</param>
-    /// <param name="attacker">The attacker.</param>
+    /// <param name="player">The attacker.</param>
+    /// <param name="skill">The skill.</param>
     /// <param name="filter">The projectile filter, if multiple projectiles are used.</param>
     /// <param name="rotation">The rotation of the attack.</param>
     /// <param name="projectileIndex">The index of the current projectile.</param>
     /// <param name="extraProjectiles">The number of extra projectiles.</param>
     /// <returns><c>true</c> if the target can be scheduled.</returns>
-    private static bool IsTargetAvailable(IAttackable target, ILocateable attacker, FrustumBasedTargetFilter? filter, byte rotation, int projectileIndex, int extraProjectiles)
+    private static bool IsTargetAvailable(IAttackable target, Player player, Skill skill, FrustumBasedTargetFilter? filter, byte rotation, int projectileIndex, int extraProjectiles)
     {
         // Skip targets that have died in previous rounds.
         if (!target.IsAlive)
@@ -95,8 +96,20 @@ public class AreaSkillAttackAction
             return false;
         }
 
+        if (filter is null)
+        {
+            return true;
+        }
+
+        // MU Volta: a target the attacker may not damage (e.g. a party member) doesn't stop the projectile;
+        // it flies on to the next target in its lane.
+        if (AttackPrevention.IsHostileActionPrevented(player.GameContext.PlugInManager, player, target))
+        {
+            return false;
+        }
+
         // For multiple projectiles, only the projectile covering the target can hit it.
-        return filter is null || filter.IsTargetWithinBounds(attacker, target, rotation, projectileIndex, extraProjectiles);
+        return AreaSkillTargetSelector.IsInProjectileLane(player, skill, filter, player, target, rotation, projectileIndex, extraProjectiles);
     }
 
     /// <summary>
@@ -258,7 +271,7 @@ public class AreaSkillAttackAction
                         extraTarget = target;
                     }
 
-                    if (!IsTargetAvailable(target, player, filter, effectiveRotation, projectileIndex, extraProjectiles))
+                    if (!IsTargetAvailable(target, player, skill, filter, effectiveRotation, projectileIndex, extraProjectiles))
                     {
                         continue;
                     }
