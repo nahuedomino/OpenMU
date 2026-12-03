@@ -755,18 +755,13 @@ public static class AttackableExtensions
 
     private static float GetHitChanceTo(this IAttacker attacker, IAttackable defender)
     {
-        float defenseRate;
-        float attackRate;
         if (defender is Player && attacker is Player)
         {
-            defenseRate = defender.Attributes[Stats.DefenseRatePvp];
-            attackRate = attacker.Attributes[Stats.AttackRatePvp];
+            return PvpHitChance.Of(attacker.Attributes[Stats.AttackRatePvp], defender.Attributes[Stats.DefenseRatePvp]);
         }
-        else
-        {
-            defenseRate = defender.GetDefenseRatePvm();
-            attackRate = attacker.Attributes[Stats.AttackRatePvm];
-        }
+
+        var defenseRate = defender.GetDefenseRatePvm();
+        var attackRate = attacker.Attributes[Stats.AttackRatePvm];
 
         float hitChance = 0.03f;
         if (defenseRate < attackRate)
