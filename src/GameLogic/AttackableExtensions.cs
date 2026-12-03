@@ -11,6 +11,7 @@ using MUnique.OpenMU.DataModel.Configuration.Items;
 using MUnique.OpenMU.GameLogic.Attributes;
 using MUnique.OpenMU.GameLogic.NPC;
 using MUnique.OpenMU.GameLogic.Pet;
+using MUnique.OpenMU.GameLogic.PlugIns;
 using MUnique.OpenMU.GameLogic.Views.World;
 using MUnique.OpenMU.Pathfinding;
 
@@ -457,7 +458,7 @@ public static class AttackableExtensions
         if (modifier is not null && !skipModifier)
         {
             var resistance = target.Attributes[modifier];
-            if (resistance >= 255 || !Rand.NextRandomBool(1 / (resistance + 1)))
+            if (resistance >= 255 || !Rand.NextRandomBool(GetElementalEffectChance(attacker, target, skillEntry.Skill.Number, 1.0 / (resistance + 1))))
             {
                 return false;
             }
@@ -480,6 +481,24 @@ public static class AttackableExtensions
         }
 
         return applied;
+    }
+
+    /// <summary>
+    /// Gets the chance that a player's skill applies its elemental effect, after asking the
+    /// <see cref="IElementalEffectChancePlugIn"/> of the skill, if there is one.
+    /// </summary>
+    /// <param name="attacker">The attacker.</param>
+    /// <param name="target">The target.</param>
+    /// <param name="skillNumber">The skill number.</param>
+    /// <param name="defaultChance">The chance from the target's resistance.</param>
+    /// <returns>The chance, from 0 to 1.</returns>
+    internal static double GetElementalEffectChance(IAttacker attacker, IAttackable target, short skillNumber, double defaultChance)
+    {
+        var plugInManager = (attacker as Player)?.GameContext.PlugInManager
+                            ?? (attacker as AttackerSurrogate)?.Owner.GameContext.PlugInManager;
+        return plugInManager?.GetStrategy<short, IElementalEffectChancePlugIn>(skillNumber) is { } strategy
+            ? Math.Clamp(strategy.GetChance(attacker, target, defaultChance), 0, 1)
+            : defaultChance;
     }
 
     /// <summary>
