@@ -110,6 +110,7 @@ public static class AttackableExtensions
         {
             var defenseAttribute = defender.GetDefenseAttribute(attacker);
             defense = (int)((defender.Attributes[defenseAttribute] + defender.Attributes[Stats.GreaterDefenseBonus]) * defender.Attributes[Stats.DefenseDecrement]);
+            defense = (int)(defense * RageFighterMultiHitDefense.Of(skill?.Skill?.Number, isPvp));
             if (defense < 0)
             {
                 defense = 0;
