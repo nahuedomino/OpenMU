@@ -174,15 +174,16 @@ public static class AttackableExtensions
         else
         {
             // Wizardry, Curse, and Fenrir.
+            var attackerClass = attackerPlayer?.SelectedCharacter?.CharacterClass?.Number;
             if (isExcellentHit)
             {
-                dmg = (int)((baseMaxDamage * duelDmgDec) - defense);
+                dmg = DarkWizardSpellDefense.Subtract(baseMaxDamage * duelDmgDec, defense, attackerClass, damageType, isPvp);
                 dmg = (int)((dmg * 1.2) + attacker.Attributes[Stats.ExcellentDamageBonus]);
                 attributes |= DamageAttributes.Excellent;
             }
             else if (isCriticalHit)
             {
-                dmg = (int)((baseMaxDamage * duelDmgDec) - defense);
+                dmg = DarkWizardSpellDefense.Subtract(baseMaxDamage * duelDmgDec, defense, attackerClass, damageType, isPvp);
                 dmg += (int)attacker.Attributes[Stats.CriticalDamageBonus];
                 attributes |= DamageAttributes.Critical;
             }
@@ -197,7 +198,7 @@ public static class AttackableExtensions
                     dmg = Rand.NextInt(baseMinDamage, baseMaxDamage);
                 }
 
-                dmg = (int)((dmg * duelDmgDec) - defense);
+                dmg = DarkWizardSpellDefense.Subtract(dmg * duelDmgDec, defense, attackerClass, damageType, isPvp);
             }
         }
 
