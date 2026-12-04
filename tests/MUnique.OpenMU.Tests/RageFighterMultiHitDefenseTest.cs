@@ -13,30 +13,41 @@ using MUnique.OpenMU.GameLogic;
 internal class RageFighterMultiHitDefenseTest
 {
     /// <summary>
-    /// The Rage Fighter's multi-hit skills subtract half of a player's defense.
+    /// The Rage Fighter's Vitality skills subtract 65 % of a player's defense.
     /// </summary>
     /// <param name="skillNumber">The skill.</param>
     [TestCase((short)260)]
     [TestCase((short)261)]
     [TestCase((short)262)]
-    [TestCase((short)264)]
     [TestCase((short)270)]
     [TestCase((short)558)]
+    public void VitalitySkillsTake65PercentAgainstPlayers(short skillNumber)
+    {
+        Assert.That(RageFighterMultiHitDefense.Of(skillNumber, true), Is.EqualTo(0.65));
+    }
+
+    /// <summary>
+    /// Dark Side and Dragon Roar subtract half of a player's defense.
+    /// </summary>
+    /// <param name="skillNumber">The skill.</param>
+    [TestCase((short)263)]
+    [TestCase((short)559)]
+    [TestCase((short)264)]
     [TestCase((short)560)]
-    public void MultiHitSkillsHalveDefenseAgainstPlayers(short skillNumber)
+    public void DarkSideAndDragonRoarHalveDefenseAgainstPlayers(short skillNumber)
     {
         Assert.That(RageFighterMultiHitDefense.Of(skillNumber, true), Is.EqualTo(0.5));
     }
 
     /// <summary>
-    /// Monsters keep their full defense, and other skills (Dark Side, Dragon Slasher, Flame Strike) or plain
-    /// hits keep the full defense of players.
+    /// Monsters keep their full defense, and other skills (Dragon Slasher, Flame Strike) or plain hits keep the
+    /// full defense of players.
     /// </summary>
     /// <param name="skillNumber">The skill, <c>null</c> for a plain hit.</param>
     /// <param name="isPvp">Whether the target is a player.</param>
     [TestCase((short)262, false)]
+    [TestCase((short)263, false)]
     [TestCase((short)264, false)]
-    [TestCase((short)263, true)]
     [TestCase((short)265, true)]
     [TestCase((short)236, true)]
     [TestCase(null, true)]
