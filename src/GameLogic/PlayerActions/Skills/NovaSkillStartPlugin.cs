@@ -135,6 +135,8 @@ public class NovaSkillStartPlugin : TargetedSkillPluginBase
 
         await Task.Delay(500, CancellationToken.None).ConfigureAwait(false);
 
+        // Nova is an area attack: hits on players go through the same restrictions as other area skills.
+        using var areaContext = new AreaSkillAttackContext(skill, explicitTargetId ?? ushort.MaxValue);
         foreach (var target in targets)
         {
             var hitInfo = await target.AttackByAsync(player, skillEntry, false).ConfigureAwait(false);
@@ -171,8 +173,16 @@ public class NovaSkillStartPlugin : TargetedSkillPluginBase
             }
 
             // todo: during castle siege, nova attacks everyone
-            // todo: during duel, it always attacks the opponent
             return false;
+        }
+
+        bool IsPlayerHitByArea(Player attackable)
+        {
+            // Like other area skills, nova reaches players when the configuration allows it;
+            // the attack restrictions (e.g. duel, party) decide about the actual hit.
+            return attackable != player
+                   && player.GameContext.Configuration.AreaSkillHitsPlayer
+                   && !attackable.IsAtSafezone();
         }
 
         bool FilterMonster(Monster monster)
@@ -195,7 +205,7 @@ public class NovaSkillStartPlugin : TargetedSkillPluginBase
             .GetAttackablesInRange(player.Position, skill.Range)
             .Where(a => a.IsAlive)
             .Where(a => a is not Monster || FilterMonster((Monster)a))
-            .Where(a => a is not Player || FilterPlayer((Player)a));
+            .Where(a => a is not Player || FilterPlayer((Player)a) || IsPlayerHitByArea((Player)a));
 
         return targets;
     }
