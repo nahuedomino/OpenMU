@@ -27,7 +27,27 @@ public class RageSkillAttackAction
     /// </summary>
     public const byte RangeTolerance = 2;
 
-    private const int HitsPerTarget = 2;
+    /// <summary>
+    /// The number of hits per target.
+    /// </summary>
+    public const int HitsPerTarget = 2;
+
+    /// <summary>
+    /// The number of hits of Dark Side against a player (MU Volta, 2026-12-05).
+    /// A duel log (2026-12-05 03:58-05:02 CET) showed Dark Side at about 300 damage per cast against Dragon Roar's
+    /// 730 (2 hits of 211 vs. 2-4 hits of 271). User's choice: 4 hits against players, monsters keep 2.
+    /// </summary>
+    public const int DarkSideHitsAgainstPlayers = 4;
+
+    /// <summary>
+    /// The skill number of Dark Side.
+    /// </summary>
+    public const short DarkSideNumber = 263;
+
+    /// <summary>
+    /// The skill number of the Dark Side Strengthener (master skill).
+    /// </summary>
+    public const short DarkSideStrengthenerNumber = 559;
 
     /// <summary>
     /// The skill number of Chain Drive.
@@ -258,16 +278,33 @@ public class RageSkillAttackAction
         _ = this.RunAttacksAsync(player, skill, targets, isCombo);
     }
 
+    /// <summary>
+    /// Gets the number of hits of a rage skill on one target.
+    /// </summary>
+    /// <param name="skillNumber">The number of the skill.</param>
+    /// <param name="targetIsPlayer">Whether the target is a player.</param>
+    /// <returns>The number of hits.</returns>
+    public static int GetHitsPerTarget(short skillNumber, bool targetIsPlayer)
+        => targetIsPlayer && skillNumber is DarkSideNumber or DarkSideStrengthenerNumber
+            ? DarkSideHitsAgainstPlayers
+            : HitsPerTarget;
+
     private async ValueTask RunAttacksAsync(Player player, SkillEntry skill, List<IAttackable> targets, bool isCombo)
     {
         try
         {
-            for (int i = 0; i < HitsPerTarget; i++)
+            var skillNumber = skill.Skill?.Number ?? 0;
+            var hits = targets.Select(t => GetHitsPerTarget(skillNumber, t is Player)).ToList();
+            var rounds = hits.Count > 0 ? hits.Max() : 0;
+            for (int i = 0; i < rounds; i++)
             {
                 await Task.Delay(200).ConfigureAwait(false);
-                foreach (var target in targets)
+                for (int t = 0; t < targets.Count; t++)
                 {
-                    await target.AttackByAsync(player, skill, isCombo).ConfigureAwait(false);
+                    if (i < hits[t])
+                    {
+                        await targets[t].AttackByAsync(player, skill, isCombo).ConfigureAwait(false);
+                    }
                 }
             }
         }
