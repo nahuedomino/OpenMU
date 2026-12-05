@@ -13,28 +13,25 @@ using MUnique.OpenMU.GameLogic.PlayerActions.Skills;
 internal class RageSkillHitsPerTargetTest
 {
     /// <summary>
-    /// Dark Side (and its strengthener) hits a player 4 times.
+    /// Dark Side (and its strengthener) hits each target, player or monster, 4 times.
     /// </summary>
     /// <param name="skillNumber">The skill.</param>
     [TestCase((short)263)]
     [TestCase((short)559)]
-    public void DarkSideHitsPlayersFourTimes(short skillNumber)
+    public void DarkSideHitsFourTimes(short skillNumber)
     {
-        Assert.That(RageSkillAttackAction.GetHitsPerTarget(skillNumber, true), Is.EqualTo(4));
+        Assert.That(RageSkillAttackAction.GetHitsPerTarget(skillNumber), Is.EqualTo(4));
     }
 
     /// <summary>
-    /// Dark Side keeps 2 hits on monsters, and other rage skills keep 2 hits on everyone.
+    /// Other rage skills keep 2 hits.
     /// </summary>
     /// <param name="skillNumber">The skill.</param>
-    /// <param name="targetIsPlayer">Whether the target is a player.</param>
-    [TestCase((short)263, false)]
-    [TestCase((short)559, false)]
-    [TestCase((short)262, true)]
-    [TestCase((short)261, true)]
-    [TestCase((short)0, true)]
-    public void OthersHitTwice(short skillNumber, bool targetIsPlayer)
+    [TestCase((short)262)]
+    [TestCase((short)261)]
+    [TestCase((short)0)]
+    public void OthersHitTwice(short skillNumber)
     {
-        Assert.That(RageSkillAttackAction.GetHitsPerTarget(skillNumber, targetIsPlayer), Is.EqualTo(2));
+        Assert.That(RageSkillAttackAction.GetHitsPerTarget(skillNumber), Is.EqualTo(2));
     }
 }
