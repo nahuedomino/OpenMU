@@ -214,6 +214,7 @@ public abstract class ChatCommandPlugInBase<T> : IChatCommandPlugIn
             "str" => Stats.BaseStrength,
             "agi" => Stats.BaseAgility,
             "vit" => Stats.BaseVitality,
+            "sta" => Stats.BaseVitality, // MU Volta: the client calls vitality "Stamina"
             "ene" => Stats.BaseEnergy,
             "cmd" => Stats.BaseLeadership,
             _ => null,

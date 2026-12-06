@@ -56,7 +56,7 @@ public class GetStatChatCommandPlugIn : ChatCommandPlugInBase<GetStatChatCommand
         /// <summary>
         /// Gets or sets the stat type to get.
         /// </summary>
-        [ValidValues("str", "agi", "vit", "ene", "cmd")]
+        [ValidValues("str", "agi", "vit", "sta", "ene", "cmd")]
         public string? StatType { get; set; }
 
         /// <summary>
