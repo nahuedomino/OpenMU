@@ -4,6 +4,7 @@
 
 namespace MUnique.OpenMU.GameLogic.PlayerActions.Skills;
 
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using MUnique.OpenMU.DataModel.Configuration;
 using MUnique.OpenMU.GameLogic.Attributes;
@@ -240,7 +241,14 @@ public class AreaSkillAttackAction
             }
         }
 
-        ValueTask ApplyToTargetAsync(IAttackable target) => this.ApplySkillAsync(player, skillEntry, target, targetAreaCenter, isCombo);
+        // Counts the hits per target, so a follow-up hit (e.g. Fire Slash's second) can deal less.
+        var hitsPerTarget = new ConcurrentDictionary<ushort, int>();
+        ValueTask ApplyToTargetAsync(IAttackable target)
+        {
+            var hitNumber = hitsPerTarget.AddOrUpdate(target.Id, 1, (_, count) => count + 1);
+            return this.ApplySkillAsync(player, skillEntry, target, targetAreaCenter, isCombo, FollowUpHitDamage.Of(skill.Number, hitNumber));
+        }
+
         var scheduler = new DeferredHitScheduler(player, skillEntry, skill, areaSkillSettings, targetAreaCenter, effectiveRotation, extraTargetId, extraProjectiles, ApplyToTargetAsync);
 
         // Process each projectile separately
@@ -312,7 +320,7 @@ public class AreaSkillAttackAction
         return extraTarget;
     }
 
-    private async ValueTask ApplySkillAsync(Player player, SkillEntry skillEntry, IAttackable target, Point targetAreaCenter, bool isCombo)
+    private async ValueTask ApplySkillAsync(Player player, SkillEntry skillEntry, IAttackable target, Point targetAreaCenter, bool isCombo, double damageFactor = 1.0)
     {
         skillEntry.ThrowNotInitializedProperty(skillEntry.Skill is null, nameof(skillEntry.Skill));
         var skill = skillEntry.Skill;
@@ -333,12 +341,12 @@ public class AreaSkillAttackAction
             return;
         }
 
-        var hitInfo = await target.AttackByAsync(player, skillEntry, isCombo, 1, skill.NumberOfHitsPerAttack > 1 ? false : null).ConfigureAwait(false);
+        var hitInfo = await target.AttackByAsync(player, skillEntry, isCombo, damageFactor, skill.NumberOfHitsPerAttack > 1 ? false : null).ConfigureAwait(false);
         var success = await target.TryApplyElementalEffectsAsync(player, skillEntry, hitInfo).ConfigureAwait(false);
 
         for (int hit = 2; hit <= skill.NumberOfHitsPerAttack; hit++)
         {
-            await target.AttackByAsync(player, skillEntry, isCombo, 1, hit == skill.NumberOfHitsPerAttack).ConfigureAwait(false);
+            await target.AttackByAsync(player, skillEntry, isCombo, damageFactor, hit == skill.NumberOfHitsPerAttack).ConfigureAwait(false);
         }
 
         if (hitInfo is { SkillEntry.Skill: not null } && skillEntry != hitInfo.Value.SkillEntry)
