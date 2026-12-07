@@ -42,6 +42,13 @@ public class AreaSkillAttackAction
             return;
         }
 
+        if (!SkillReach.IsAimedPointInReach(player, skill, targetAreaCenter))
+        {
+            // MU Volta: a skill hitting around the aimed point can't be aimed beyond the caster's reach.
+            player.Logger.LogDebug("Aimed point {Point} of {Skill} is out of reach of {Position}", targetAreaCenter, skill.Name, player.Position);
+            return;
+        }
+
         if (!await player.TryConsumeForSkillAsync(skillEntry).ConfigureAwait(false))
         {
             return;
