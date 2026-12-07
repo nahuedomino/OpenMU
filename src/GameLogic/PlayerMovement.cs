@@ -53,9 +53,18 @@ internal sealed class PlayerMovement : IDisposable
     /// </summary>
     private const double UnchargedCorrectionRecoveryFactor = 0.5;
 
+    /// <summary>
+    /// How long after a move which the server forced (a knockback, a teleport) a position the client reports
+    /// may still be one it had before it knew about the move. Walk and stop packets are in flight for a
+    /// round trip, so one sent right before the move arrives after it.
+    /// </summary>
+    private static readonly TimeSpan ForcedMoveAcknowledgeWindow = TimeSpan.FromSeconds(2);
+
     private readonly Player _player;
 
     private readonly object _correctionLock = new();
+
+    private readonly object _forcedMoveLock = new();
 
     private readonly AsyncLock _moveLock = new();
 
@@ -74,6 +83,14 @@ internal sealed class PlayerMovement : IDisposable
     private double _unchargedCorrectionDistance;
 
     private long _lastCorrectionTimestamp = TimeProvider.System.GetTimestamp();
+
+    /// <summary>
+    /// The position the server last forced the player to, until its client reports a position there or
+    /// <see cref="ForcedMoveAcknowledgeWindow"/> passed.
+    /// </summary>
+    private Point? _pendingForcedPosition;
+
+    private long _forcedMoveTimestamp;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PlayerMovement"/> class.
@@ -113,7 +130,23 @@ internal sealed class PlayerMovement : IDisposable
         this.ResetUnchargedCorrections();
 
         await this.MoveOnMapAsync(this._player.CurrentMap!, target, MoveType.Instant).ConfigureAwait(false);
+        this.NoteForcedMove(target);
         this._player.Logger.LogDebug("MoveAsync: Observer Count: {0}", this._player.Observers.Count);
+    }
+
+    /// <summary>
+    /// Notes that the server moved the player to the target without its client asking (a knockback, a
+    /// teleport). Until the client reports a position there, a position it reports elsewhere is one it had
+    /// before it knew about the move, see <see cref="IsReportFromBeforeForcedMove"/>.
+    /// </summary>
+    /// <param name="target">The position the player was moved to.</param>
+    public void NoteForcedMove(Point target)
+    {
+        lock (this._forcedMoveLock)
+        {
+            this._pendingForcedPosition = target;
+            this._forcedMoveTimestamp = TimeProvider.System.GetTimestamp();
+        }
     }
 
     /// <summary>
@@ -148,6 +181,16 @@ internal sealed class PlayerMovement : IDisposable
 
         if (steps.IsEmpty)
         {
+            return;
+        }
+
+        if (this.IsReportFromBeforeForcedMove(steps.Span[0].From))
+        {
+            // The client walks from where it stood before a knockback or teleport it hasn't received yet.
+            // Taking that start over would undo the move on our side only and leave the client and the
+            // server apart until a later walk is rejected (rubberband). It gets the move; we keep ours.
+            this._player.Logger.LogDebug("WalkToAsync: Walk from {0} predates the forced move to {1}. Resynchronized the client.", steps.Span[0].From, this._player.Position);
+            await this.ResynchronizeClientAsync().ConfigureAwait(false);
             return;
         }
 
@@ -268,6 +311,14 @@ internal sealed class PlayerMovement : IDisposable
             return;
         }
 
+        if (this.IsReportFromBeforeForcedMove(stopPoint))
+        {
+            // As in WalkToAsync: an attack or a stop reported from before a knockback or teleport.
+            this._player.Logger.LogDebug("StopWalkAtAsync: Stop at {0} predates the forced move to {1}. Resynchronized the client.", stopPoint, this._player.Position);
+            await this.ResynchronizeClientAsync().ConfigureAwait(false);
+            return;
+        }
+
         if (!this.IsWalking)
         {
             await this.ResynchronizeIfApartAsync(currentMap, stopPoint).ConfigureAwait(false);
@@ -327,6 +378,33 @@ internal sealed class PlayerMovement : IDisposable
         }
 
         return steps.Length;
+    }
+
+    /// <summary>
+    /// Whether the client reports a position it had before the last move the server forced: the move is
+    /// recent, and the position is not on or next to where the server moved the player. A position there
+    /// shows the client got the move, so later reports are handled as usual.
+    /// </summary>
+    /// <param name="reportedPoint">The position the client reports.</param>
+    /// <returns><c>true</c>, if the position predates the forced move and must not be taken over.</returns>
+    private bool IsReportFromBeforeForcedMove(Point reportedPoint)
+    {
+        lock (this._forcedMoveLock)
+        {
+            if (this._pendingForcedPosition is not { } forcedPosition)
+            {
+                return false;
+            }
+
+            if (TimeProvider.System.GetElapsedTime(this._forcedMoveTimestamp) > ForcedMoveAcknowledgeWindow
+                || reportedPoint.EuclideanDistanceTo(forcedPosition) <= NextTileDistance)
+            {
+                this._pendingForcedPosition = null;
+                return false;
+            }
+
+            return true;
+        }
     }
 
     private void MarkPositionChanged()

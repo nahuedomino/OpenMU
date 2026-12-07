@@ -85,6 +85,7 @@ internal sealed class PlayerMapTransitions
                 if (player.CurrentMap is { } map)
                 {
                     await this._movement.MoveOnMapAsync(map, target, MoveType.Teleport).ConfigureAwait(false);
+                    this._movement.NoteForcedMove(target);
                 }
             }
         }

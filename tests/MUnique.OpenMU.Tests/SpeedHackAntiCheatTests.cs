@@ -123,6 +123,80 @@ public class SpeedHackAntiCheatTests
     }
 
     /// <summary>
+    /// Tests that a walk the client started from where it stood before a knockback, which it didn't get
+    /// yet, doesn't undo the knockback on the server: we keep the pushed position and send it again.
+    /// </summary>
+    [Test]
+    public async Task TestWalkFromBeforeKnockbackKeepsThePushedPositionAsync()
+    {
+        var player = await CreatePlayerWithSpeedAttributesAsync().ConfigureAwait(false);
+        player.Position = StartPoint;
+        var pushed = new Point((byte)(StartPoint.X + 3), StartPoint.Y);
+        await player.MoveAsync(pushed).ConfigureAwait(false);
+        var objectMovedPlugIn = Mock.Get<IObjectMovedPlugIn>(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!);
+        objectMovedPlugIn.Invocations.Clear();
+
+        var to = new Point(StartPoint.X, (byte)(StartPoint.Y + 1));
+        WalkingStep[] steps = [new() { From = StartPoint, To = to, Direction = Direction.South }];
+        await player.WalkToAsync(to, steps).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.Position, Is.EqualTo(pushed));
+            Assert.That(player.IsWalking, Is.False);
+            Assert.That(player.GameContext.FeaturePlugIns.GetPlugIn<SpeedHackDetectPlugIn>()!.GetViolationScore(player), Is.EqualTo(0));
+        });
+        objectMovedPlugIn.Verify(m => m.ObjectMovedAsync(player, MoveType.Instant), Times.Once);
+    }
+
+    /// <summary>
+    /// Tests that an attack (a stop without steps) reported from before a knockback doesn't undo it.
+    /// </summary>
+    [Test]
+    public async Task TestStopFromBeforeKnockbackKeepsThePushedPositionAsync()
+    {
+        var player = await CreatePlayerWithSpeedAttributesAsync().ConfigureAwait(false);
+        player.Position = StartPoint;
+        var pushed = new Point((byte)(StartPoint.X + 3), StartPoint.Y);
+        await player.MoveAsync(pushed).ConfigureAwait(false);
+        var objectMovedPlugIn = Mock.Get<IObjectMovedPlugIn>(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!);
+        objectMovedPlugIn.Invocations.Clear();
+
+        var packet = new byte[] { 0xC1, 0x06, (byte)MUnique.OpenMU.GameServer.PacketType.Walk, StartPoint.X, StartPoint.Y, 0x40 };
+        await new CharacterWalkHandlerPlugIn().HandlePacketAsync(player, packet).ConfigureAwait(false);
+
+        Assert.That(player.Position, Is.EqualTo(pushed));
+        objectMovedPlugIn.Verify(m => m.ObjectMovedAsync(player, MoveType.Instant), Times.Once);
+    }
+
+    /// <summary>
+    /// Tests that once the client walks from the pushed position, it walks as usual, and a later position
+    /// it reports is handled as usual too (taken over within the walk start offset).
+    /// </summary>
+    [Test]
+    public async Task TestWalkFromThePushedPositionIsAcceptedAsync()
+    {
+        var player = await CreatePlayerWithSpeedAttributesAsync().ConfigureAwait(false);
+        player.Position = StartPoint;
+        var pushed = new Point((byte)(StartPoint.X + 3), StartPoint.Y);
+        await player.MoveAsync(pushed).ConfigureAwait(false);
+        var objectMovedPlugIn = Mock.Get<IObjectMovedPlugIn>(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!);
+        objectMovedPlugIn.Invocations.Clear();
+
+        var to = new Point((byte)(pushed.X + 1), pushed.Y);
+        WalkingStep[] steps = [new() { From = pushed, To = to, Direction = Direction.East }];
+        await player.WalkToAsync(to, steps).ConfigureAwait(false);
+
+        Assert.That(player.IsWalking, Is.True);
+        objectMovedPlugIn.Verify(m => m.ObjectMovedAsync(player, MoveType.Instant), Times.Never);
+
+        var later = new Point((byte)(pushed.X + 2), pushed.Y);
+        var packet = new byte[] { 0xC1, 0x06, (byte)MUnique.OpenMU.GameServer.PacketType.Walk, later.X, later.Y, 0x40 };
+        await new CharacterWalkHandlerPlugIn().HandlePacketAsync(player, packet).ConfigureAwait(false);
+        Assert.That(player.Position, Is.EqualTo(later));
+    }
+
+    /// <summary>
     /// Tests that repeated walk start offsets beyond the bound add up to a rejection which warns the player.
     /// </summary>
     [Test]
