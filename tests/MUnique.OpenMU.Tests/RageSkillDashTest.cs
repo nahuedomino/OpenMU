@@ -12,6 +12,10 @@ using MUnique.OpenMU.GameLogic;
 using MUnique.OpenMU.GameLogic.Attributes;
 using MUnique.OpenMU.GameLogic.NPC;
 using MUnique.OpenMU.GameLogic.PlayerActions.Skills;
+using MUnique.OpenMU.GameLogic.Views.World;
+using MUnique.OpenMU.GameServer.MessageHandler;
+using MUnique.OpenMU.Interfaces;
+using MUnique.OpenMU.Network.Packets.ClientToServer;
 using MUnique.OpenMU.Pathfinding;
 using MonsterAttribute = MUnique.OpenMU.Persistence.BasicModel.MonsterAttribute;
 using MonsterDefinition = MUnique.OpenMU.Persistence.BasicModel.MonsterDefinition;
@@ -174,6 +178,32 @@ internal class RageSkillDashTest
 
         Assert.That(dashed, Is.False);
         Assert.That(player.Position, Is.EqualTo(new Point(100, 100)));
+    }
+
+    /// <summary>
+    /// Tests that the observers get the Chain Drive swing before the dash's move, so their clients show the move as
+    /// the quick dash during the swing.
+    /// </summary>
+    [Test]
+    public async ValueTask SwingIsShownBeforeTheDashAsync()
+    {
+        var (player, monster, _) = await CreateAsync(262, new Point(104, 100)).ConfigureAwait(false);
+        var calls = new List<string>();
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowRageAttackPlugIn>()!)
+            .Setup(p => p.ShowAttackAsync(It.IsAny<IIdentifiable>(), It.IsAny<IIdentifiable?>(), It.IsAny<ushort>()))
+            .Callback(() => calls.Add("swing"))
+            .Returns(ValueTask.CompletedTask);
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!)
+            .Setup(p => p.ObjectMovedAsync(player, MoveType.Instant))
+            .Callback(() => calls.Add("move"))
+            .Returns(ValueTask.CompletedTask);
+
+        var packet = new byte[RageAttackRequest.Length];
+        _ = new RageAttackRequest(packet) { SkillId = 262, TargetId = monster.Id };
+        await new RageSkillAttackHandlerPlugIn().HandlePacketAsync(player, packet).ConfigureAwait(false);
+
+        Assert.That(player.Position, Is.EqualTo(new Point(103, 100)));
+        Assert.That(calls, Is.EqualTo(new[] { "swing", "move" }));
     }
 
     /// <summary>
