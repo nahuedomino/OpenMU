@@ -26,6 +26,13 @@ public class CloseNpcDialogAction
             player.Logger.LogDebug($"Player {player.SelectedCharacter?.Name} closes NPC {player.OpenedNpc}");
             player.OpenedNpc = null;
             player.Vault = null;
+            if (npc.Definition.NpcWindow == NpcWindow.VaultStorage
+                && !string.IsNullOrWhiteSpace(player.Account?.VaultPassword))
+            {
+                // MU Volta: an unlock lasts while the vault window is open; the next visit asks for the pin again.
+                player.IsVaultLocked = true;
+            }
+
             if (npc.Definition.ItemCraftings.Any())
             {
                 // The backup which was taken when the crafting dialog opened only guards a disconnect while

@@ -28,7 +28,11 @@ public class SetVaultPinAction
         if (BCrypt.Net.BCrypt.Verify(accountPassword, player.Account.PasswordHash))
         {
             player.Account.VaultPassword = newPin;
-            await player.InvokeViewPlugInAsync<IShowVaultLockChangeResponse>(p => p.ShowResponseAsync(VaultLockChangeResult.Unlocked)).ConfigureAwait(false);
+
+            // MU Volta: a new pin locks the vault right away. Before, it stayed unlocked until the next
+            // login, so the client showed a lock while items could still be taken out without the pin.
+            player.IsVaultLocked = true;
+            await player.InvokeViewPlugInAsync<IUpdateVaultStatePlugIn>(p => p.UpdateStateAsync()).ConfigureAwait(false);
         }
         else
         {
