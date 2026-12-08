@@ -219,7 +219,17 @@ public class TargetedSkillDefaultPlugin : TargetedSkillPluginBase
             else if (skill.ImplicitTargetRange > 0)
             {
                 var targetsOfTarget = (targetedTarget.CurrentMap?.GetAttackablesInRange(targetedTarget.Position, skill.ImplicitTargetRange) ?? Enumerable.Empty<IAttackable>())
-                    .Where(a => !IsSummonInSplash(a, targetedTarget));
+                    .Where(a => !IsSummonInSplash(a, targetedTarget))
+                    .ToList();
+
+                // MU Volta: a walking target is kept in the map bucket of its walk target, so the search around its
+                // current position can miss it (Fire Burst on a walking Death Tree dealt no damage). The explicit
+                // target is always hit.
+                if (!targetsOfTarget.Contains(targetedTarget))
+                {
+                    targetsOfTarget.Add(targetedTarget);
+                }
+
                 if (!player.GameContext.Configuration.AreaSkillHitsPlayer && targetedTarget is Monster)
                 {
                     return targetsOfTarget.OfType<Monster>();

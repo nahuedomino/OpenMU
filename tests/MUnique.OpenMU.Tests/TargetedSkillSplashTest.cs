@@ -68,6 +68,23 @@ public class TargetedSkillSplashTest
         Assert.That(targets, Does.Contain(summon));
     }
 
+    /// <summary>
+    /// A walking target is kept in the map bucket of its walk target, so the search around its current position can
+    /// miss it. It's still hit: Fire Burst on a walking Death Tree dealt no damage (2026-12-08).
+    /// </summary>
+    [Test]
+    public async ValueTask TargetMissingInTheBucketOfItsPositionIsHitAsync()
+    {
+        var caster = await PlayerTestHelper.CreatePlayerAsync(this._gameContext).ConfigureAwait(false);
+        var target = await this.CreateMonsterAsync(new Point(100, 100), addToMap: false).ConfigureAwait(false);
+        var neighbour = await this.CreateMonsterAsync(new Point(101, 100)).ConfigureAwait(false);
+
+        var targets = new TargetExposingPlugin().GetTargets(caster, target, CreateFireBurstLikeSkill()).ToList();
+
+        Assert.That(targets, Does.Contain(target));
+        Assert.That(targets, Does.Contain(neighbour));
+    }
+
     private static Skill CreateFireBurstLikeSkill()
     {
         return new TestSkill
@@ -81,7 +98,7 @@ public class TargetedSkillSplashTest
         };
     }
 
-    private async ValueTask<Monster> CreateMonsterAsync(Point position, INpcIntelligence? intelligence = null)
+    private async ValueTask<Monster> CreateMonsterAsync(Point position, INpcIntelligence? intelligence = null, bool addToMap = true)
     {
         var monsterDefinition = new MonsterDefinition { ObjectKind = NpcObjectKind.Monster };
         var map = await this._gameContext.GetMapAsync(0).ConfigureAwait(false);
@@ -105,7 +122,10 @@ public class TargetedSkillSplashTest
             this._gameContext.PlugInManager,
             this._gameContext.PathFinderPool);
         monster.Initialize();
-        await map.AddAsync(monster).ConfigureAwait(false);
+        if (addToMap)
+        {
+            await map.AddAsync(monster).ConfigureAwait(false);
+        }
         return monster;
     }
 
