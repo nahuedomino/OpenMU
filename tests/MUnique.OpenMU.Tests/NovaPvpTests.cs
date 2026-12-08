@@ -1,4 +1,4 @@
-// <copyright file="NovaPvpTests.cs" company="MUnique">
+﻿// <copyright file="NovaPvpTests.cs" company="MUnique">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -101,6 +101,34 @@ public class NovaPvpTests
 
         Assert.That(defender.Attributes[Stats.CurrentHealth], Is.EqualTo(healthBefore));
         Assert.That(restriction.Contexts, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>
+    /// A fully charged nova waits for the client's release, so the aimed player of a release that comes 700 ms after
+    /// the last stage (more than the 500 ms between stages) is still the explicit target (MU Volta).
+    /// </summary>
+    [Test]
+    public async Task FullyChargedNovaWaitsForTheReleaseTargetAsync()
+    {
+        var (attacker, defender, restriction) = await this.SetupAsync(areaSkillHitsPlayer: true).ConfigureAwait(false);
+        await using var a = attacker;
+        await using var d = defender;
+
+        await new NovaSkillStartPlugin().PerformSkillAsync(attacker, attacker, (ushort)NovaStartNumber).ConfigureAwait(false);
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (attacker.Attributes![Stats.NovaStageDamage] < 1320 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20).ConfigureAwait(false);
+        }
+
+        Assert.That(attacker.Attributes[Stats.NovaStageDamage], Is.EqualTo(1320), "nova didn't reach the last stage");
+        await Task.Delay(700).ConfigureAwait(false);
+        Assert.That(restriction.Contexts, Is.Empty, "nova fired before the release window ended");
+        attacker.SkillCancelTokenSource!.CancelWithExtraTarget(defender.Id);
+        await Task.Delay(1000).ConfigureAwait(false);
+
+        Assert.That(restriction.Contexts, Has.Count.EqualTo(1));
+        Assert.That(restriction.Contexts[0]?.ExplicitTargetId, Is.EqualTo(defender.Id));
     }
 
     private async Task<(Player Attacker, Player Defender, RecordingRestriction Restriction)> SetupAsync(bool areaSkillHitsPlayer)

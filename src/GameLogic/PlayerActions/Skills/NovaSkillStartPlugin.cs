@@ -25,6 +25,12 @@ public class NovaSkillStartPlugin : TargetedSkillPluginBase
     private static readonly TimeSpan NovaStepDelay = TimeSpan.FromMilliseconds(500);
 
     /// <summary>
+    /// How long a fully charged nova waits for the client's release (which names the aimed target) before it fires
+    /// without a target. MU Volta: the client releases at the last stage, and a ping above 500 ms shouldn't lose the aim.
+    /// </summary>
+    internal static readonly TimeSpan FullChargeReleaseWindow = TimeSpan.FromMilliseconds(1000);
+
+    /// <summary>
     /// The nova damage per stage, which is still hardcoded. May be configurable later.
     /// </summary>
     private static readonly int[] NovaDamageTable = { 0, 20, 50, 99, 160, 225, 325, 425, 550, 700, 880, 1090, 1320 };
@@ -96,7 +102,8 @@ public class NovaSkillStartPlugin : TargetedSkillPluginBase
                     stepDamageElement.Value = NovaDamageTable[completedSteps];
                     var steps = completedSteps;
                     await player.ForEachWorldObserverAsync<IShowSkillStageUpdatePlugIn>(p => p.UpdateSkillStageAsync(player, this.Key, steps), true).ConfigureAwait(false);
-                    await Task.Delay(NovaStepDelay, cancellationToken).ConfigureAwait(false); // Hint: Player could cancel the nova 500 ms before end without damage loss - if he is good
+                    var delay = completedSteps == NovaDamageTable.Length - 1 ? FullChargeReleaseWindow : NovaStepDelay;
+                    await Task.Delay(delay, cancellationToken).ConfigureAwait(false); // Hint: Player could cancel the nova 500 ms before end without damage loss - if he is good
                 }
             }
             catch (OperationCanceledException)
