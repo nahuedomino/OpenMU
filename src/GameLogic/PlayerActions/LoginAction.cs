@@ -15,6 +15,17 @@ public class LoginAction
 {
     private static int _templateCounter;
 
+    private readonly LoginThrottle _throttle;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="LoginAction"/> class.
+    /// </summary>
+    /// <param name="throttle">The wrong password throttle; <c>null</c> for <see cref="LoginThrottle.Shared"/>.</param>
+    public LoginAction(LoginThrottle? throttle = null)
+    {
+        this._throttle = throttle ?? LoginThrottle.Shared;
+    }
+
     /// <summary>
     /// Logins the specified player.
     /// </summary>
@@ -116,13 +127,29 @@ public class LoginAction
 
     private async ValueTask<AccountState?> AuthenticateAsync(Player player, string username, string password)
     {
+        if (this._throttle.IsLockedOut(username))
+        {
+            player.Logger.LogWarning("Login refused, too many wrong passwords, username: [{Username}].", username);
+            await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.TemporaryBlocked)).ConfigureAwait(false);
+            return null;
+        }
+
         try
         {
             var state = await player.PersistenceContext.AuthenticateAsync(username, password).ConfigureAwait(false);
             if (state is null)
             {
                 player.Logger.LogInformation("Account not found or invalid password, username: [{Username}].", username);
+                if (this._throttle.RecordFailure(username))
+                {
+                    player.Logger.LogWarning("Account locked out of the game login for {Minutes} minutes after {Attempts} wrong passwords, username: [{Username}].", LoginThrottle.LockoutDuration.TotalMinutes, LoginThrottle.MaximumFailedAttempts, username);
+                }
+
                 await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.InvalidPassword)).ConfigureAwait(false);
+            }
+            else
+            {
+                this._throttle.RecordSuccess(username);
             }
 
             return state;
