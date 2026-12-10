@@ -45,6 +45,12 @@ public sealed class LoginThrottle
     public static LoginThrottle Shared { get; } = new();
 
     /// <summary>
+    /// Gets the throttle for wrong vault pins of the game servers in this process, with the same rule, per account.
+    /// A pin has only 10,000 combinations.
+    /// </summary>
+    public static LoginThrottle VaultPin { get; } = new();
+
+    /// <summary>
     /// Determines whether the account is locked out.
     /// </summary>
     /// <param name="loginName">The login name.</param>

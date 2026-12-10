@@ -74,6 +74,30 @@ public class VaultLockTests
     }
 
     /// <summary>
+    /// Verifies that five wrong pins lock the pin for 15 minutes: even the right pin is refused until then.
+    /// </summary>
+    [Test]
+    public async ValueTask FiveWrongPinsRefuseEvenTheRightPinAsync()
+    {
+        var now = new DateTime(2026, 12, 10, 12, 0, 0, DateTimeKind.Utc);
+        var action = new UnlockVaultAction(new LoginThrottle(() => now));
+        var player = await CreatePlayerAsync().ConfigureAwait(false);
+        await new SetVaultPinAction().SetPinAsync(player, Pin, AccountPassword).ConfigureAwait(false);
+
+        for (var i = 0; i < LoginThrottle.MaximumFailedAttempts; i++)
+        {
+            await action.UnlockVaultAsync(player, "0000").ConfigureAwait(false);
+        }
+
+        await action.UnlockVaultAsync(player, Pin).ConfigureAwait(false);
+        Assert.That(player.IsVaultLocked, Is.True, "right pin during the lockout");
+
+        now += LoginThrottle.LockoutDuration + TimeSpan.FromSeconds(1);
+        await action.UnlockVaultAsync(player, Pin).ConfigureAwait(false);
+        Assert.That(player.IsVaultLocked, Is.False, "right pin after the lockout");
+    }
+
+    /// <summary>
     /// Verifies that closing the vault leaves a vault without a pin unlocked.
     /// </summary>
     [Test]
