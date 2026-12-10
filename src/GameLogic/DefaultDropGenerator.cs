@@ -413,16 +413,16 @@ public class DefaultDropGenerator : IDropGenerator
                     break;
                 }
 
+                // MU Volta: lower option levels are more likely (+4 60%, +8 30%, +12 10%) instead of all equally likely.
                 var itemOptionLink = new ItemOptionLink
                 {
                     ItemOption = newOption,
-                    Level = newOption.LevelDependentOptions
-                        .Select(ldo => ldo.Level)
-                        .Concat(newOption.LevelDependentOptions.Count > 0 ? [1] : []) // For base def/dmg opts level 1 is not an ItemOptionOfLevel entry
-                        .Distinct()
-                        .Where(l => l <= this._maxItemOptionLevelDrop)
-                        .DefaultIfEmpty(0)
-                        .SelectRandom(),
+                    Level = ItemOptionLevelSelector.Select(
+                        this._randomizer,
+                        newOption.LevelDependentOptions
+                            .Select(ldo => ldo.Level)
+                            .Concat(newOption.LevelDependentOptions.Count > 0 ? [1] : []) // For base def/dmg opts level 1 is not an ItemOptionOfLevel entry
+                            .Where(l => l <= this._maxItemOptionLevelDrop)),
                 };
                 item.ItemOptions.Add(itemOptionLink);
             }
