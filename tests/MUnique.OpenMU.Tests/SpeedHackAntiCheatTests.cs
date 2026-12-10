@@ -112,6 +112,7 @@ public class SpeedHackAntiCheatTests
         var player = await CreatePlayerWithSpeedAttributesAsync().ConfigureAwait(false);
         player.GameContext.FeaturePlugIns.GetPlugIn<SpeedHackDetectPlugIn>()!.Configuration!.MaxAllowedWalkStartOffset = configuredOffset;
         player.Position = StartPoint;
+        await Task.Delay(player.StepDelay * reportedOffset).ConfigureAwait(false);
 
         var reported = new Point((byte)(StartPoint.X + reportedOffset), StartPoint.Y);
         var packet = new byte[] { 0xC1, 0x06, (byte)MUnique.OpenMU.GameServer.PacketType.Walk, reported.X, reported.Y, 0x40 };

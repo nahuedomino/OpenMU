@@ -153,27 +153,27 @@ public class CharacterMoveTest
     }
 
     /// <summary>
-    /// Tests if a reported stop position which the current walk doesn't pass through, and which is
-    /// within the offset a walk may start from us, ends the walk where we are without pulling the
-    /// player back: the difference is plausible with some network lag, and everybody in view would see
-    /// the character slide.
+    /// Tests if a reported stop position which the current walk doesn't pass through, within the offset a
+    /// walk may start from us but further than walking allows since our last step, ends the walk where we
+    /// are without pulling the player back (as upstream): taking it over would let stop packets travel
+    /// faster than walking.
     /// </summary>
     [Test]
-    public async ValueTask TestStopPositionOutsideOfTheWalkWithinTheStartOffsetIsTakenAsync()
+    public async ValueTask TestStopPositionOutsideOfTheWalkTooFarForTheTimeIsToleratedAsync()
     {
         var player = await this.DoTheSlowWalkAsync().ConfigureAwait(false);
         var walkPoints = await GetWalkPointsAsync(player).ConfigureAwait(false);
         var position = player.Position;
         var offPathPoint = new Point(position.X, (byte)(position.Y - 3));
         Assert.That(walkPoints, Does.Not.Contain(offPathPoint), "The test needs a position the walk doesn't pass through.");
-        Assert.That(player.CurrentMap!.Terrain.WalkMap[offPathPoint.X, offPathPoint.Y], Is.True, "The test needs a walkable position.");
+        Assert.That(PlayerMovement.IsStraightLineWalkable(player.CurrentMap!.Terrain, position, offPathPoint), Is.True, "The test needs a reachable position.");
 
         await HandleStopPacketAsync(player, offPathPoint).ConfigureAwait(false);
 
         Assert.Multiple(() =>
         {
             Assert.That(player.IsWalking, Is.False);
-            Assert.That(player.Position, Is.EqualTo(offPathPoint));
+            Assert.That(player.Position, Is.EqualTo(position));
         });
         Mock.Get(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!)
             .Verify(p => p.ObjectMovedAsync(player, MoveType.Instant), Times.Never);
@@ -183,6 +183,7 @@ public class CharacterMoveTest
     /// Tests if a walkable position a standing player's client reports, up to the offset a walk may start
     /// from us, is taken over without telling the player: every basic attack reports the position, and a
     /// correction would drop the attack animation, while keeping ours left client and server apart.
+    /// It's taken once walking there would have taken as long as the time since our last move.
     /// </summary>
     [Test]
     public async ValueTask TestStandingPlayerReportingAPositionWithinTheStartOffsetIsTakenAsync()
@@ -190,12 +191,62 @@ public class CharacterMoveTest
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         player.Position = StartPoint;
 
+        await Task.Delay(player.StepDelay * 3).ConfigureAwait(false);
         await HandleStopPacketAsync(player, new Point((byte)(StartPoint.X + 3), StartPoint.Y)).ConfigureAwait(false);
-        await HandleStopPacketAsync(player, new Point((byte)(StartPoint.X + 5), StartPoint.Y)).ConfigureAwait(false);
 
-        Assert.That(player.Position, Is.EqualTo(new Point((byte)(StartPoint.X + 5), StartPoint.Y)));
+        Assert.That(player.Position, Is.EqualTo(new Point((byte)(StartPoint.X + 3), StartPoint.Y)));
         Mock.Get(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!)
             .Verify(p => p.ObjectMovedAsync(player, It.IsAny<MoveType>()), Times.Never);
+    }
+
+    /// <summary>
+    /// Tests if stop packets can't move a standing player faster than walking: right after a position was
+    /// taken over, a report a few tiles further is tolerated (no correction) but not taken.
+    /// </summary>
+    [Test]
+    public async ValueTask TestRepeatedStopPacketsDontTravelFasterThanWalkingAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.Position = StartPoint;
+        await Task.Delay(player.StepDelay * 3).ConfigureAwait(false);
+        var first = new Point((byte)(StartPoint.X + 3), StartPoint.Y);
+        await HandleStopPacketAsync(player, first).ConfigureAwait(false);
+
+        await HandleStopPacketAsync(player, new Point((byte)(StartPoint.X + 6), StartPoint.Y)).ConfigureAwait(false);
+
+        Assert.That(player.Position, Is.EqualTo(first));
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!)
+            .Verify(p => p.ObjectMovedAsync(player, It.IsAny<MoveType>()), Times.Never);
+    }
+
+    /// <summary>
+    /// Tests if a stop position behind a blocked tile is never taken over, even if the position itself is
+    /// walkable and close enough: the client is corrected instead, so stop packets can't cross walls or gates.
+    /// </summary>
+    [Test]
+    public async ValueTask TestStopPositionBehindABlockedTileIsResynchronizedAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.Position = StartPoint;
+        var wall = new Point((byte)(StartPoint.X + 2), StartPoint.Y);
+        var behind = new Point((byte)(StartPoint.X + 4), StartPoint.Y);
+        var walkMap = player.CurrentMap!.Terrain.WalkMap;
+        Assert.That(walkMap[behind.X, behind.Y], Is.True, "The test needs a walkable target.");
+        var wasWalkable = walkMap[wall.X, wall.Y];
+        walkMap[wall.X, wall.Y] = false;
+        try
+        {
+            await Task.Delay(player.StepDelay * 4).ConfigureAwait(false);
+            await HandleStopPacketAsync(player, behind).ConfigureAwait(false);
+        }
+        finally
+        {
+            walkMap[wall.X, wall.Y] = wasWalkable;
+        }
+
+        Assert.That(player.Position, Is.EqualTo(StartPoint));
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!)
+            .Verify(p => p.ObjectMovedAsync(player, MoveType.Instant), Times.Once);
     }
 
     /// <summary>

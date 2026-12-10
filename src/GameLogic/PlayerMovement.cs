@@ -339,10 +339,17 @@ internal sealed class PlayerMovement : IDisposable
         var walkTarget = this.WalkTarget;
         await this._walker.StopAsync().ConfigureAwait(false);
         var position = this._player.Position;
-        if (await this.TryTakeOverReportedPositionAsync(currentMap, stopPoint).ConfigureAwait(false))
+        switch (await this.TryTakeOverReportedPositionAsync(currentMap, stopPoint).ConfigureAwait(false))
         {
-            this._player.Logger.LogDebug("StopWalkAtAsync: Player reported it stopped walking at {0}, off its walk to {1}. Took it over from {2}.", stopPoint, walkTarget, position);
-            return;
+            case StopReportResult.TakenOver:
+                this._player.Logger.LogDebug("StopWalkAtAsync: Player reported it stopped walking at {0}, off its walk to {1}. Took it over from {2}.", stopPoint, walkTarget, position);
+                return;
+            case StopReportResult.Tolerated:
+                // Plausible with some lag, but further than walking allows since our last move. As upstream:
+                // the walk ends at our position and only the others in view are told, so the player isn't pulled back.
+                this._player.Logger.LogDebug("StopWalkAtAsync: Player reported it stopped walking at {0} (walk to {1}). Too far to take over yet; ended the walk at {2}, the difference is tolerated.", stopPoint, walkTarget, position);
+                await this.MoveOnMapAsync(currentMap, position, MoveType.Instant, notifyMovedObject: false).ConfigureAwait(false);
+                return;
         }
 
         this._player.Logger.LogWarning("StopWalkAtAsync: Player reported it stopped walking at {0}, which can't be taken (walk to {1}). Ended the walk at {2} and resynchronized the client.", stopPoint, walkTarget, position);
@@ -364,6 +371,46 @@ internal sealed class PlayerMovement : IDisposable
     public void Dispose()
     {
         this._walker.Dispose();
+    }
+
+    /// <summary>
+    /// Whether every tile on the straight line between two positions, both included, is walkable.
+    /// </summary>
+    /// <param name="terrain">The terrain of the map.</param>
+    /// <param name="from">The start position.</param>
+    /// <param name="to">The end position.</param>
+    /// <returns><c>true</c>, if no tile on the line is blocked; otherwise, <c>false</c>.</returns>
+    internal static bool IsStraightLineWalkable(GameMapTerrain terrain, Point from, Point to)
+    {
+        int x = from.X, y = from.Y;
+        int dx = Math.Abs(to.X - x), dy = -Math.Abs(to.Y - y);
+        int sx = x < to.X ? 1 : -1, sy = y < to.Y ? 1 : -1;
+        var error = dx + dy;
+        while (true)
+        {
+            if (!terrain.WalkMap[x, y])
+            {
+                return false;
+            }
+
+            if (x == to.X && y == to.Y)
+            {
+                return true;
+            }
+
+            var doubled = 2 * error;
+            if (doubled >= dy)
+            {
+                error += dy;
+                x += sx;
+            }
+
+            if (doubled <= dx)
+            {
+                error += dx;
+                y += sy;
+            }
+        }
     }
 
     private static int GetWalkableStepCount(GameMapTerrain terrain, ReadOnlySpan<WalkingStep> steps)
@@ -566,7 +613,8 @@ internal sealed class PlayerMovement : IDisposable
     private async ValueTask ResynchronizeIfApartAsync(GameMap map, Point reportedPoint)
     {
         var position = this._player.Position;
-        if (reportedPoint == position || await this.TryTakeOverReportedPositionAsync(map, reportedPoint).ConfigureAwait(false))
+        if (reportedPoint == position
+            || await this.TryTakeOverReportedPositionAsync(map, reportedPoint).ConfigureAwait(false) != StopReportResult.Rejected)
         {
             return;
         }
@@ -581,7 +629,8 @@ internal sealed class PlayerMovement : IDisposable
     /// the walk right after it. An instant move would make their clients glide the character to this
     /// position, and the walk would then turn that glide towards its target, so the character
     /// appears to slide or fly instead of walking.
-    /// Positions on blocked terrain are rejected, so a client cannot move the server onto a wall.
+    /// Positions on blocked terrain, or behind it on the straight line, are rejected, so a client cannot move
+    /// the server onto or through a wall.
     /// </summary>
     /// <param name="clientPosition">The position reported by the client.</param>
     /// <returns><c>true</c> if the server position now matches the client; otherwise, <c>false</c>.</returns>
@@ -618,10 +667,10 @@ internal sealed class PlayerMovement : IDisposable
             return false;
         }
 
-        if (!currentMap.Terrain.WalkMap[clientPosition.X, clientPosition.Y])
+        if (!IsStraightLineWalkable(currentMap.Terrain, this._player.Position, clientPosition))
         {
             this._player.Logger.LogWarning(
-                "Client reported a walk position on blocked terrain ({0}); keeping the server position at {1}.",
+                "Client reported a walk position on blocked terrain or behind it ({0}); keeping the server position at {1}.",
                 clientPosition,
                 this._player.Position);
             return false;
@@ -678,23 +727,37 @@ internal sealed class PlayerMovement : IDisposable
     /// and the server apart without telling anybody: the others in view saw the player swing from a few
     /// tiles away, and the next walk started too far off and counted as a speed hack warning.
     /// The player isn't told: it told us where it is, and a correction would drop its attack animation.
-    /// The distance is charged to the speed check like a step, so this can't be used to travel.
+    /// The distance is charged to the speed check like a step. It can't be used to travel either: it's
+    /// never further than the time since our last position change allows at walk speed (see
+    /// <see cref="GetMaxAllowedLagOffset"/>), so repeated stop packets are no faster than walking, and
+    /// every tile on the straight line to it must be walkable, so it can't cross a wall or a closed gate.
+    /// </summary>
+    /// A position within the walk start offset which is reachable but further than walking allows yet is
+    /// tolerated as upstream does: we keep ours and don't correct the client.
     /// </summary>
     /// <param name="map">The current map.</param>
     /// <param name="reportedPoint">The position the client reports.</param>
-    /// <returns><c>true</c> if our position now matches the client; otherwise, <c>false</c>.</returns>
-    private async ValueTask<bool> TryTakeOverReportedPositionAsync(GameMap map, Point reportedPoint)
+    /// <returns>Whether the position was taken over, tolerated, or must be corrected.</returns>
+    private async ValueTask<StopReportResult> TryTakeOverReportedPositionAsync(GameMap map, Point reportedPoint)
     {
         var previousPosition = this._player.Position;
-        if (reportedPoint.EuclideanDistanceTo(previousPosition) > this.GetTolerableStopOffset()
-            || !map.Terrain.WalkMap[reportedPoint.X, reportedPoint.Y])
+        var distance = reportedPoint.EuclideanDistanceTo(previousPosition);
+        if (distance > this.GetTolerableStopOffset()
+            || !IsStraightLineWalkable(map.Terrain, previousPosition, reportedPoint))
         {
-            return false;
+            return StopReportResult.Rejected;
+        }
+
+        var maxDistance = Math.Max(NextTileDistance, this.GetMaxAllowedLagOffset());
+        if (distance > maxDistance)
+        {
+            this._player.Logger.LogDebug("StopWalkAtAsync: Reported position {0} is {1:F1} tiles from {2}, walking allows {3:F1} since the last move. Not taken over.", reportedPoint, distance, previousPosition, maxDistance);
+            return StopReportResult.Tolerated;
         }
 
         await this.MoveOnMapAsync(map, reportedPoint, MoveType.Instant, notifyMovedObject: false).ConfigureAwait(false);
         this.ReportTakenOverPosition(previousPosition, reportedPoint);
-        return true;
+        return StopReportResult.TakenOver;
     }
 
     /// <summary>
@@ -759,5 +822,17 @@ internal sealed class PlayerMovement : IDisposable
     {
         var checkedPosition = position ?? this._player.Position;
         return this._player.CurrentMap?.Terrain.SafezoneMap[checkedPosition.X, checkedPosition.Y] ?? false;
+    }
+
+    private enum StopReportResult
+    {
+        /// <summary>The reported position is now ours.</summary>
+        TakenOver,
+
+        /// <summary>We keep our position, but the client isn't corrected.</summary>
+        Tolerated,
+
+        /// <summary>The client must be corrected.</summary>
+        Rejected,
     }
 }
