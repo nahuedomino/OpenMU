@@ -26,6 +26,29 @@ public class DeleteCharacterAction
         await player.InvokeViewPlugInAsync<IShowCharacterDeleteResponsePlugIn>(p => p.ShowCharacterDeleteResponseAsync(result)).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Determines whether the code which was entered to delete a character is correct: the account password, or the
+    /// security code of the account if it has one.
+    /// </summary>
+    /// <remarks>
+    /// MU Volta: the client's delete window asks for the password, so the password is accepted even when the account
+    /// has a security code (accounts made in the admin panel got one, and then only that code worked).
+    /// </remarks>
+    /// <param name="account">The account.</param>
+    /// <param name="securityCode">The entered code.</param>
+    /// <returns><c>true</c> if the code is correct.</returns>
+    internal static bool IsSecurityCodeCorrect(Account account, string securityCode)
+    {
+        if (!string.IsNullOrEmpty(account.SecurityCode) && account.SecurityCode == securityCode)
+        {
+            return true;
+        }
+
+        return !string.IsNullOrEmpty(securityCode)
+               && !string.IsNullOrEmpty(account.PasswordHash)
+               && BCrypt.Net.BCrypt.Verify(securityCode, account.PasswordHash);
+    }
+
     private async ValueTask<CharacterDeleteResult> DeleteCharacterRequestAsync(Player player, string characterName, string securityCode)
     {
         if (player.PlayerState.CurrentState != PlayerState.CharacterSelection)
@@ -45,13 +68,7 @@ public class DeleteCharacterAction
             return CharacterDeleteResult.Unsuccessful;
         }
 
-        var checkAsPassword = string.IsNullOrEmpty(player.Account.SecurityCode);
-        if (checkAsPassword && !BCrypt.Net.BCrypt.Verify(securityCode, player.Account.PasswordHash))
-        {
-            return CharacterDeleteResult.WrongSecurityCode;
-        }
-
-        if (!checkAsPassword && player.Account.SecurityCode != securityCode)
+        if (!IsSecurityCodeCorrect(player.Account, securityCode))
         {
             return CharacterDeleteResult.WrongSecurityCode;
         }
