@@ -82,6 +82,13 @@ internal class AreaSkillHitHandlerPlugIn : IPacketHandlerPlugIn
                     return;
                 }
 
+                if (validateHits
+                    && !player.SkillHitValidator.TryRegisterTargetHit(skillId, targetInfo.AnimationCounter, targetInfo.TargetId))
+                {
+                    // MU Volta: a target is hit at most once per cast.
+                    continue;
+                }
+
                 if (player.GetObject(targetInfo.TargetId) is IAttackable target)
                 {
                     if (target is IObservable observable && observable.Observers.Contains(player))

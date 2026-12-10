@@ -269,6 +269,30 @@ public class SkillHitValidatorTest
         Assert.That(validator.IsHitValid(SkillId, 0, 11).IsValid, Is.EqualTo(withStrategy));
     }
 
+    /// <summary>
+    /// Tests that a target is hit at most once per cast (MU Volta): further hit packets, or the same target
+    /// listed again, are rejected until the next cast registers its area.
+    /// </summary>
+    [Test]
+    public void TargetIsHitOncePerCast()
+    {
+        var validator = new SkillHitValidator(NullLogger.Instance);
+        var skill = new Skill { Number = (short)SkillId, Range = 5, SkillType = SkillType.AreaSkillExplicitHits };
+        var center = new Point(100, 100);
+        validator.RegisterArea(SkillId, skill, center, center);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(validator.TryRegisterTargetHit(SkillId, 0, 7), Is.True, "first hit on target 7");
+            Assert.That(validator.TryRegisterTargetHit(SkillId, 0, 8), Is.True, "first hit on target 8");
+            Assert.That(validator.TryRegisterTargetHit(SkillId, 0, 7), Is.False, "second hit on target 7 in the same cast");
+        });
+
+        validator.RegisterArea(SkillId, skill, center, center);
+
+        Assert.That(validator.TryRegisterTargetHit(SkillId, 0, 7), Is.True, "next cast hits target 7 again");
+    }
+
     private sealed class ManualTimeProvider : TimeProvider
     {
         private long _timestamp;

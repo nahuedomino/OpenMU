@@ -37,6 +37,11 @@ public class SkillHitValidator
     private readonly Dictionary<(ushort SkillId, byte AnimationCounter), HitCounterEntry> _hitCounters = new();
 
     /// <summary>
+    /// The targets which were already hit by the cast of an area, see <see cref="TryRegisterTargetHit"/>.
+    /// </summary>
+    private readonly Dictionary<(ushort SkillId, byte AnimationCounter), HashSet<ushort>> _hitTargets = new();
+
+    /// <summary>
     /// The counters of the last animations per skill.
     /// </summary>
     private readonly Dictionary<ushort, byte> _lastAnimationCounters = new();
@@ -247,6 +252,42 @@ public class SkillHitValidator
         var animationCounter = this._lastAnimationCounters.GetValueOrDefault(skillId);
         var rangeSlack = Math.Max(0, this._configuration.SkillHitAreaRangeSlack);
         this._areas[(skillId, animationCounter)] = new AreaEntry(center, maxDistance + rangeSlack, timestamp, explicitTargetId);
+        if (this._hitTargets.TryGetValue((skillId, animationCounter), out var hitTargets))
+        {
+            hitTargets.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Registers that a target is hit by the cast of the matching area, if it wasn't hit by that cast yet.
+    /// MU Volta: the hit counter only rejects a counter which is repeated right away, so without this a client
+    /// could hit every target of a cast as often as it likes, with more hit packets or by listing a target
+    /// several times in one. Our game client never sends explicit hits; the original one hits a target once per cast.
+    /// </summary>
+    /// <param name="skillId">The skill identifier.</param>
+    /// <param name="animationCounter">The animation counter of the hit, or zero if the client doesn't send one.</param>
+    /// <param name="targetId">The identifier of the target.</param>
+    /// <returns><c>true</c> if the target wasn't hit by this cast yet; otherwise, <c>false</c>.</returns>
+    public bool TryRegisterTargetHit(ushort skillId, byte animationCounter, ushort targetId)
+    {
+        var key = (skillId, this.GetAnimationCounterOfHit(skillId, animationCounter));
+        if (!this._hitTargets.TryGetValue(key, out var hitTargets))
+        {
+            hitTargets = new HashSet<ushort>();
+            this._hitTargets[key] = hitTargets;
+        }
+
+        if (hitTargets.Add(targetId))
+        {
+            return true;
+        }
+
+        this._logger.LogWarning(
+            "Possible Hacker - Skill Hit Invalid because the target was already hit by this cast (skill {0}, animation {1}, target {2}).",
+            skillId,
+            animationCounter,
+            targetId);
+        return false;
     }
 
     /// <summary>
