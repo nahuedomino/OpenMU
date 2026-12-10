@@ -51,6 +51,15 @@ public static class EnumExtensions
     /// <param name="storage">The enum value.</param>
     /// <returns>The converted value.</returns>
     public static Storages Convert(this ItemStorageKind storage)
+        => storage.ConvertOrNull() ?? throw new NotImplementedException($"Unhandled case {storage}.");
+
+    /// <summary>
+    /// Converts the enum value into the enum type used in the game logic, or <c>null</c> if it's no known storage,
+    /// e.g. a client sends 255 for an item which it doesn't know the source of.
+    /// </summary>
+    /// <param name="storage">The enum value.</param>
+    /// <returns>The converted value, or <c>null</c>.</returns>
+    public static Storages? ConvertOrNull(this ItemStorageKind storage)
     {
         return storage switch
         {
@@ -71,7 +80,7 @@ public static class EnumExtensions
             ItemStorageKind.SeedUnmountCrafting => Storages.SeedUnmountCrafting,
             ItemStorageKind.LuckyItemTrade => Storages.LuckyItemTrade,
             ItemStorageKind.LuckyItemRefinery => Storages.LuckyItemRefinery,
-            _ => throw new NotImplementedException($"Unhandled case {storage}."),
+            _ => null,
         };
     }
 

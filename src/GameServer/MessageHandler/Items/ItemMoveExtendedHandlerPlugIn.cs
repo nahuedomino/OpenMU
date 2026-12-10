@@ -5,8 +5,10 @@
 namespace MUnique.OpenMU.GameServer.MessageHandler.Items;
 
 using System.Runtime.InteropServices;
+using Microsoft.Extensions.Logging;
 using MUnique.OpenMU.GameLogic;
 using MUnique.OpenMU.GameLogic.PlayerActions.Items;
+using MUnique.OpenMU.GameLogic.Views.Inventory;
 using MUnique.OpenMU.GameServer.RemoteView.Inventory;
 using MUnique.OpenMU.Network.Packets.ClientToServer;
 using MUnique.OpenMU.Network.PlugIns;
@@ -35,6 +37,15 @@ internal class ItemMoveExtendedHandlerPlugIn : IPacketHandlerPlugIn
         ItemMoveRequestExtended message = packet;
 
         // we don't transmit the item binary data anymore in this extended message.
-        await this._moveAction.MoveItemAsync(player, message.FromSlot, message.FromStorage.Convert(), message.ToSlot, message.ToStorage.Convert()).ConfigureAwait(false);
+        // MU Volta: an unknown storage (a client sends 255 for an item whose source it lost) is refused with an answer,
+        // instead of an exception which leaves the client waiting for one.
+        if (message.FromStorage.ConvertOrNull() is not { } fromStorage || message.ToStorage.ConvertOrNull() is not { } targetStorage)
+        {
+            player.Logger.LogWarning("Item move from storage {FromStorage} slot {FromSlot} to storage {ToStorage} slot {ToSlot} refused: unknown storage.", message.FromStorage, message.FromSlot, message.ToStorage, message.ToSlot);
+            await player.InvokeViewPlugInAsync<IItemMoveFailedPlugIn>(p => p.ItemMoveFailedAsync(null)).ConfigureAwait(false);
+            return;
+        }
+
+        await this._moveAction.MoveItemAsync(player, message.FromSlot, fromStorage, message.ToSlot, targetStorage).ConfigureAwait(false);
     }
 }
