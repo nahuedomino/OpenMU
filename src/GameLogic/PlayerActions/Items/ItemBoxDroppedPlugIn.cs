@@ -47,6 +47,9 @@ public sealed class ItemBoxDroppedPlugIn : IItemDropPlugIn
 
         if (item is not null)
         {
+            // MU Volta: plugins may change the created item, e.g. the options of a ring of warrior reward.
+            player.GameContext.PlugInManager.GetPlugInPoint<IItemBoxItemGeneratedPlugIn>()?.ItemGenerated(player, sourceItem, item);
+
             var owners = player.Party?.PartyList.AsEnumerable() ?? player.GetAsEnumerable();
             var droppedItem = new DroppedItem(item, player.Position, player.CurrentMap!, player, owners);
             await player.CurrentMap!.AddAsync(droppedItem).ConfigureAwait(false);
