@@ -1145,5 +1145,13 @@ namespace MUnique.OpenMU.Web.Shared.Properties {
         /// <summary>Gets the localized ZoomOut text.</summary>
         public static string ZoomOut => ResourceManager.GetString("ZoomOut", resourceCulture)!;
 
+        /// <summary>Gets the localized CharacterLevel text.</summary>
+        public static string CharacterLevel => ResourceManager.GetString("CharacterLevel", resourceCulture)!;
+
+        /// <summary>Gets the localized ExperienceBarPercent text.</summary>
+        public static string ExperienceBarPercent => ResourceManager.GetString("ExperienceBarPercent", resourceCulture)!;
+
+        /// <summary>Gets the localized CharacterLevelHint text.</summary>
+        public static string CharacterLevelHint => ResourceManager.GetString("CharacterLevelHint", resourceCulture)!;
     }
 }

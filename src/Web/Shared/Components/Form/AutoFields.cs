@@ -34,6 +34,7 @@ public class AutoFields : ComponentBase
         Builders.Add(new TimeZoneIdFieldBuilder());
         Builders.Add(new TextFieldBuilder());
         Builders.Add(new LocalizedStringFieldBuilder());
+        Builders.Add(new CharacterLevelFieldBuilder());
         Builders.Add(new NumberFieldBuilder<long>());
         Builders.Add(new NumberFieldBuilder<int>());
         Builders.Add(new NumberFieldBuilder<decimal>());

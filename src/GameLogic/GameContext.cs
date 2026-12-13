@@ -25,7 +25,7 @@ using org.mariuszgromada.math.mxparser;
 /// </summary>
 public class GameContext : AsyncDisposable, IGameContext
 {
-    private const string DefaultExperienceFormula = "if(level == 0, 0, if(level < 256, 10 * (level + 8) * (level - 1) * (level - 1), (10 * (level + 8) * (level - 1) * (level - 1)) + (1000 * (level - 247) * (level - 256) * (level - 256))))";
+    internal const string DefaultExperienceFormula = "if(level == 0, 0, if(level < 256, 10 * (level + 8) * (level - 1) * (level - 1), (10 * (level + 8) * (level - 1) * (level - 1)) + (1000 * (level - 247) * (level - 256) * (level - 256))))";
     private const string DefaultMasterExperienceFormula = "(505 * level * level * level) + (35278500 * level) + (228045 * level * level)";
 
     private static readonly Meter Meter = new(MeterName);
@@ -587,7 +587,7 @@ public class GameContext : AsyncDisposable, IGameContext
         await base.DisposeAsyncCore().ConfigureAwait(false);
     }
 
-    private static long[] CreateExpTable(string experienceFormula, short maximumLevel)
+    internal static long[] CreateExpTable(string experienceFormula, short maximumLevel)
     {
         var argument = new Argument("level");
         var expression = new Expression(experienceFormula);

@@ -1,0 +1,23 @@
+@* <copyright file="CharacterLevelField.razor" company="MUnique">
+   Licensed under the MIT License. See LICENSE file in the project root for full license information.
+   </copyright> *@
+
+@inherits InputBase<long>
+
+<div class="mb-3 character-level-field">
+    <div class="row g-2">
+        <div class="col-sm-6">
+            <label class="form-label" for="character-level">@Resources.CharacterLevel</label>
+            <input id="character-level" type="number" class="form-control" min="1" max="@this.MaximumLevel"
+                   value="@this.Level" disabled="@(this._experienceTable is null)"
+                   @onchange="@(args => this.OnLevelChanged(args.Value))" />
+        </div>
+        <div class="col-sm-6">
+            <label class="form-label" for="character-experience-bar">@Resources.ExperienceBarPercent</label>
+            <input id="character-experience-bar" type="number" class="form-control" min="0" max="99"
+                   value="@this.BarPercent" disabled="@(this._experienceTable is null)"
+                   @onchange="@(args => this.OnBarChanged(args.Value))" />
+        </div>
+    </div>
+    <div class="form-text">@string.Format(Resources.CharacterLevelHint, this.CurrentValue, this.PointsPerLevel)</div>
+</div>

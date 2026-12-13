@@ -662,4 +662,13 @@ Level: {2} - {3}</value>
   <data name="ZoomOut" xml:space="preserve">
     <value>Zoom out</value>
   </data>
+  <data name="CharacterLevel" xml:space="preserve">
+    <value>Level</value>
+  </data>
+  <data name="ExperienceBarPercent" xml:space="preserve">
+    <value>Experience bar (%)</value>
+  </data>
+  <data name="CharacterLevelHint" xml:space="preserve">
+    <value>Experience: {0:N0}. Changing the level adds or removes {1} free points per level. Edit only offline characters; the game server overwrites online ones.</value>
+  </data>
 </root>
