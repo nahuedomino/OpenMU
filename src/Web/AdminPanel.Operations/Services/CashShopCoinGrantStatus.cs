@@ -28,4 +28,9 @@ public enum CashShopCoinGrantStatus
     /// Another account already got a grant with the same reference.
     /// </summary>
     ReferenceUsedByOtherAccount,
+
+    /// <summary>
+    /// The package or its price option doesn't exist (item gifts only).
+    /// </summary>
+    PackageNotFound,
 }

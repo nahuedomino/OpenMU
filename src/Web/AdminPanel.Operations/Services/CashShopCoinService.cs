@@ -126,6 +126,93 @@ public class CashShopCoinService
         return (CashShopCoinGrantStatus.Created, CashShopCoinGrantInfo.From(grant));
     }
 
+    /// <summary>
+    /// Gifts a package of the in-game cash shop to an account (MU Volta: the website's referral milestone items): its
+    /// products go to the gift tab of the account's cash shop storage, like a gift bought in the game, without coins.
+    /// The reference makes it idempotent: it's kept as an applied coin grant of 0 in the same save, so a repeated
+    /// request answers <see cref="CashShopCoinGrantStatus.AlreadyGranted"/> instead of gifting twice.
+    /// </summary>
+    /// <param name="loginName">The login name of the account.</param>
+    /// <param name="packageSequence">The package sequence of the cash shop script.</param>
+    /// <param name="priceSequence">The price sequence of the price option; 0, if the package has only one.</param>
+    /// <param name="senderName">The sender shown in the gift tab.</param>
+    /// <param name="message">The gift message.</param>
+    /// <param name="reason">The reason, kept with the reference.</param>
+    /// <param name="reference">The unique reference of the gift.</param>
+    /// <param name="grantedBy">The API client.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The status and the reference record.</returns>
+    public async ValueTask<(CashShopCoinGrantStatus Status, CashShopCoinGrantInfo? Grant)> GiftItemAsync(
+        string loginName,
+        int packageSequence,
+        int priceSequence,
+        string? senderName,
+        string? message,
+        string? reason,
+        string reference,
+        string? grantedBy,
+        CancellationToken cancellationToken = default)
+    {
+        reference = reference.Trim();
+        using var context = await this.CreateContextAsync(cancellationToken).ConfigureAwait(false);
+        if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not { } account)
+        {
+            return (CashShopCoinGrantStatus.AccountNotFound, null);
+        }
+
+        var accountId = account.GetId();
+        if (await this.GetExistingGrantAsync(reference, accountId, cancellationToken).ConfigureAwait(false) is { } existing)
+        {
+            return existing;
+        }
+
+        var configuration = await this._gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
+        var package = configuration.CashShopConfiguration?.Packages.FirstOrDefault(p => p.PackageSequence == packageSequence);
+        if (package is null
+            || !MUnique.OpenMU.GameLogic.PlayerActions.CashShop.CashShopActions.TryGetProducts(package, priceSequence, out var products, out _))
+        {
+            return (CashShopCoinGrantStatus.PackageNotFound, null);
+        }
+
+        var now = DateTime.UtcNow;
+        foreach (var product in products)
+        {
+            var item = context.CreateNew<CashShopStorageItem>();
+            item.AccountId = accountId;
+            item.ProductSequence = product.ProductSequence;
+            item.PriceSequence = product.PriceSequence;
+            item.IsGift = true;
+            item.GiftSenderName = senderName;
+            item.GiftMessage = message;
+            item.AddedAt = now;
+        }
+
+        var record = context.CreateNew<CashShopCoinGrant>();
+        record.AccountId = accountId;
+        record.CoinType = package.CoinType;
+        record.Amount = 0;
+        record.Reason = reason ?? $"Gift of package {packageSequence} (price {priceSequence})";
+        record.Reference = reference;
+        record.GrantedBy = grantedBy;
+        record.CreatedAt = now;
+        record.AppliedAt = now;
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            if (await this.GetExistingGrantAsync(reference, accountId, cancellationToken).ConfigureAwait(false) is { } concurrent)
+            {
+                return concurrent;
+            }
+
+            throw;
+        }
+
+        return (CashShopCoinGrantStatus.Created, CashShopCoinGrantInfo.From(record));
+    }
+
     private async ValueTask<(CashShopCoinGrantStatus Status, CashShopCoinGrantInfo? Grant)?> GetExistingGrantAsync(string reference, Guid accountId, CancellationToken cancellationToken)
     {
         using var context = await this.CreateContextAsync(cancellationToken).ConfigureAwait(false);

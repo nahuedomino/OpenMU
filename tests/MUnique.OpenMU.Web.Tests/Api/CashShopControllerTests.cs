@@ -132,6 +132,77 @@ public class CashShopControllerTests
         Assert.That(await this._controller.GrantAsync("buyer", unknownCoinType, CancellationToken.None).ConfigureAwait(false), Is.InstanceOf<ObjectResult>().With.Property(nameof(ObjectResult.StatusCode)).EqualTo(StatusCodes.Status400BadRequest));
     }
 
+    /// <summary>
+    /// A gifted package lands in the gift tab of the account, once per reference, without taking coins (MU Volta).
+    /// </summary>
+    [Test]
+    public async Task GiftedPackageLandsInTheGiftTabOnceAsync()
+    {
+        var controller = this.CreateControllerWithPackage();
+
+        var first = await controller.GiftItemAsync("buyer", CreateGift("referral-milestone:buyer:5"), CancellationToken.None).ConfigureAwait(false);
+        var again = await controller.GiftItemAsync("buyer", CreateGift("referral-milestone:buyer:5"), CancellationToken.None).ConfigureAwait(false);
+
+        Assert.That(((ObjectResult)first).StatusCode, Is.EqualTo(StatusCodes.Status201Created));
+        Assert.That(again, Is.InstanceOf<OkObjectResult>());
+        using var context = this._persistenceContextProvider.CreateNewPlayerContext(new GameConfiguration());
+        var account = (await context.GetAccountByLoginNameAsync("buyer").ConfigureAwait(false))!;
+        var items = await context.GetCashShopStorageItemsAsync(account.GetId()).ConfigureAwait(false);
+        Assert.That(items, Has.Count.EqualTo(1));
+        var item = items.Single();
+        Assert.That(item.IsGift, Is.True);
+        Assert.That(item.ProductSequence, Is.EqualTo(66));
+        Assert.That(item.PriceSequence, Is.EqualTo(3066));
+        Assert.That(item.GiftSenderName, Is.EqualTo("MU Volta"));
+        Assert.That(item.GiftMessage, Is.EqualTo("Premio por invitar a 5 amigos."));
+        Assert.That(account.GoblinPoints, Is.Zero);
+        Assert.That(await context.GetPendingCashShopCoinGrantsAsync(account.GetId()).ConfigureAwait(false), Is.Empty, "The reference record must not be applied by the game server.");
+    }
+
+    /// <summary>
+    /// The gift endpoint answers an unknown account with a 404 that has a body (the website takes an empty 404 for a
+    /// missing route), an unknown package with 422, a reference of another account with 409, and needs a reference.
+    /// </summary>
+    [Test]
+    public async Task InvalidGiftsAsync()
+    {
+        var controller = this.CreateControllerWithPackage();
+        var unknownPackage = CreateGift("r-2");
+        unknownPackage.PackageSequence = 999;
+        await controller.GiftItemAsync("other", CreateGift("r-3"), CancellationToken.None).ConfigureAwait(false);
+
+        Assert.That(await controller.GiftItemAsync("unknown", CreateGift("r-1"), CancellationToken.None).ConfigureAwait(false), Is.InstanceOf<NotFoundObjectResult>());
+        Assert.That(await controller.GiftItemAsync("buyer", unknownPackage, CancellationToken.None).ConfigureAwait(false), Is.InstanceOf<UnprocessableEntityObjectResult>());
+        Assert.That(await controller.GiftItemAsync("buyer", CreateGift("r-3"), CancellationToken.None).ConfigureAwait(false), Is.InstanceOf<ConflictResult>());
+        Assert.That(await controller.GiftItemAsync("buyer", CreateGift(" "), CancellationToken.None).ConfigureAwait(false), Is.InstanceOf<BadRequestObjectResult>());
+    }
+
+    private static CashShopItemGiftRequest CreateGift(string reference) => new()
+    {
+        PackageSequence = 30,
+        PriceSequence = 3066,
+        SenderName = "MU Volta",
+        Message = "Premio por invitar a 5 amigos.",
+        Reason = "Referral: 5 invited friends reached level 100",
+        Reference = reference,
+    };
+
+    private CashShopController CreateControllerWithPackage()
+    {
+        var configuration = new MUnique.OpenMU.Persistence.BasicModel.GameConfiguration();
+        var cashShop = new MUnique.OpenMU.Persistence.BasicModel.CashShopConfiguration();
+        var package = new MUnique.OpenMU.Persistence.BasicModel.CashShopPackage { PackageSequence = 30, CoinType = CashShopCoinType.GoblinPoints, IsForSale = true, IsGiftable = true };
+        package.Products.Add(new MUnique.OpenMU.Persistence.BasicModel.CashShopProduct { ProductSequence = 66, PriceSequence = 3066, Price = 900 });
+        cashShop.Packages.Add(package);
+        configuration.CashShopConfiguration = cashShop;
+        var source = new Mock<IDataSource<GameConfiguration>>();
+        source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(configuration);
+        return new CashShopController(this._persistenceContextProvider, source.Object, Mock.Of<ILogger<CashShopController>>(), AdminOperationTestServices.CreateExecutor("api"))
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+    }
+
     private static CashShopCoinGrantRequest CreateRequest(int amount, string? reference)
     {
         return new CashShopCoinGrantRequest

@@ -432,7 +432,16 @@ public class CashShopActions
         }
     }
 
-    private static bool TryGetProducts(CashShopPackage package, int priceSequence, out IReadOnlyCollection<CashShopProduct> products, out int price)
+    /// <summary>
+    /// Gets the products of a package and their price for the chosen price option: all products of a bundle, otherwise
+    /// the product of the price sequence (0, if the package has only one).
+    /// </summary>
+    /// <param name="package">The package.</param>
+    /// <param name="priceSequence">The price sequence of the chosen price option.</param>
+    /// <param name="products">The products.</param>
+    /// <param name="price">The price.</param>
+    /// <returns><c>true</c>, if the price option exists.</returns>
+    public static bool TryGetProducts(CashShopPackage package, int priceSequence, out IReadOnlyCollection<CashShopProduct> products, out int price)
     {
         if (package.IsBundle)
         {

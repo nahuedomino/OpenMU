@@ -120,4 +120,54 @@ public class CashShopController : ControllerBase
                 return this.Conflict();
         }
     }
+
+    /// <summary>
+    /// Gifts a package of the in-game cash shop to the gift tab of the account (MU Volta, e.g. the website's referral
+    /// milestone items). Created: 201; the same reference again: 200; unknown account: 404 with a body (an empty 404
+    /// means the route doesn't exist); unknown package or price option: 422; reference of another account: 409.
+    /// </summary>
+    /// <param name="loginName">The login name of the account.</param>
+    /// <param name="request">The gift.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The result.</returns>
+    [HttpPost("gifts")]
+    public async Task<IActionResult> GiftItemAsync(string loginName, [FromBody] CashShopItemGiftRequest request, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.Reference))
+        {
+            this.ModelState.AddModelError(nameof(request.Reference), "A reference is required.");
+        }
+
+        if (!this.ModelState.IsValid)
+        {
+            return this.BadRequest(new ValidationProblemDetails(this.ModelState));
+        }
+
+        var clientName = this.User.Identity?.Name;
+        var result = await this._executor.ExecuteAsync(
+            AdminRoles.CashShop,
+            "cashshop_gift",
+            new { loginName, request.PackageSequence, request.PriceSequence, request.Reason, request.Reference },
+            async actor =>
+            {
+                var (giftStatus, record) = await this._coinService.GiftItemAsync(loginName, request.PackageSequence, request.PriceSequence, request.SenderName, request.Message, request.Reason, request.Reference!, actor.Name, cancellationToken).ConfigureAwait(false);
+                return new { Status = giftStatus, Record = record };
+            },
+            cancellationToken,
+            value => value.Status is CashShopCoinGrantStatus.Created or CashShopCoinGrantStatus.AlreadyGranted).ConfigureAwait(false);
+        switch (result.Status)
+        {
+            case CashShopCoinGrantStatus.Created:
+                this._logger.LogInformation("API client {Client} gifted the cash shop package {PackageSequence} (price {PriceSequence}) to account {LoginName}, reference {Reference}.", clientName, request.PackageSequence, request.PriceSequence, loginName, request.Reference);
+                return this.StatusCode(StatusCodes.Status201Created, result.Record);
+            case CashShopCoinGrantStatus.AlreadyGranted:
+                return this.Ok(result.Record);
+            case CashShopCoinGrantStatus.AccountNotFound:
+                return this.NotFound(new { error = "account not found" });
+            case CashShopCoinGrantStatus.PackageNotFound:
+                return this.UnprocessableEntity(new { error = "package or price option not found" });
+            default:
+                return this.Conflict();
+        }
+    }
 }
