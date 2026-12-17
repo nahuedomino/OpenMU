@@ -5,6 +5,9 @@
 namespace MUnique.OpenMU.Tests;
 
 using Moq;
+using MUnique.OpenMU.AttributeSystem;
+using MUnique.OpenMU.DataModel.Entities;
+using MUnique.OpenMU.GameLogic.Attributes;
 using MUnique.OpenMU.GameLogic;
 using MUnique.OpenMU.GameLogic.PlayerActions;
 using MUnique.OpenMU.GameLogic.Views.Login;
@@ -37,5 +40,31 @@ public class ReEnterWorldAfterLogoutTest
 
         Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
         view.Verify(v => v.NewPlayersInScopeAsync(It.Is<IEnumerable<Player>>(p => p.Contains(player)), It.IsAny<bool>()), Times.Exactly(2));
+    }
+
+    /// <summary>
+    /// MU Volta: a character with a transformation ring (e.g. the Christmas ring) switches to the character selection
+    /// and enters again. Releasing its attribute system resets the transformation skin; the handler added when it
+    /// entered the game was never removed, so the player was sent to itself once more while it was still in the
+    /// character selection, and the client drew the character twice.
+    /// </summary>
+    [Test]
+    public async ValueTask TransformedPlayerIsShownToItselfOnlyOnReEnteringTheWorldAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var character = player.SelectedCharacter!;
+        var attributes = player.Attributes!;
+        var transformation = new SimpleElement(1, AggregateType.AddRaw);
+        attributes.ItemPowerUps.Add(new Item(), [new PowerUpWrapper(transformation, Stats.TransformationSkin, attributes)]);
+        Assert.That(attributes[Stats.TransformationSkin], Is.EqualTo(1), "The ring should transform the character.");
+        var view = Mock.Get(player.ViewPlugIns.GetPlugIn<INewPlayersInScopePlugIn>()!);
+        view.Invocations.Clear();
+
+        await new LogoutAction().LogoutAsync(player, LogoutType.BackToCharacterSelection).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+        await player.SetSelectedCharacterAsync(character).ConfigureAwait(false);
+        await Task.Delay(100).ConfigureAwait(false); // OnTransformationSkinChanged is async void.
+
+        view.Verify(v => v.NewPlayersInScopeAsync(It.Is<IEnumerable<Player>>(p => p.Contains(player)), It.IsAny<bool>()), Times.Once);
     }
 }

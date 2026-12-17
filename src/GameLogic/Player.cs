@@ -2097,6 +2097,12 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         {
             // The ammunition amount of some classes is a stat attribute, which belongs to the character.
             attributes.GetOrCreateAttribute(Stats.AmmunitionAmount).ValueChanged -= this.OnAmmunitionAmountChanged;
+
+            // MU Volta: the handlers added when the character entered the game. Without this, a transformation ring
+            // of the previous character fired OnTransformationSkinChanged while disposing, so after "Switch Character"
+            // the client got its own character too early and drew it twice.
+            attributes.AttributeValueChanged -= this.OnAttributeValueChanged;
+            attributes.GetOrCreateAttribute(Stats.TransformationSkin).ValueChanged -= this.OnTransformationSkinChanged;
             attributes.Dispose();
         }
     }
