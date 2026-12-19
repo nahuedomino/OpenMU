@@ -170,6 +170,52 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
     }
 
     /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<DataModel.Entities.MarketListing>> SearchMarketListingsAsync(
+        MarketListingQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var listings = (await this.Provider.GetRepository<MarketListing>().GetAllAsync(cancellationToken).ConfigureAwait(false))
+            .Where(query.Matches);
+        var sorted = query.Sort switch
+        {
+            MarketListingSort.PriceAscending => listings.OrderBy(l => l.PriceItemGroup != null).ThenBy(l => l.Price).ThenBy(l => l.ListedAt),
+            MarketListingSort.PriceDescending => listings.OrderBy(l => l.PriceItemGroup != null).ThenByDescending(l => l.Price).ThenBy(l => l.ListedAt),
+            _ => listings.OrderByDescending(l => l.ListedAt),
+        };
+
+        return sorted.ThenBy(l => l.Id).Skip(query.Skip).Take(query.Take).ToList<DataModel.Entities.MarketListing>();
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<int> CountMarketListingsAsync(
+        MarketListingQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        return (await this.Provider.GetRepository<MarketListing>().GetAllAsync(cancellationToken).ConfigureAwait(false))
+            .Count(query.Matches);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<DataModel.Entities.MarketListing?> LoadMarketListingAsync(
+        Guid listingId,
+        CancellationToken cancellationToken = default)
+    {
+        return await this.Provider.GetRepository<MarketListing>().GetByIdAsync(listingId, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<DataModel.Entities.MarketCredit>> GetUncollectedMarketCreditsAsync(
+        Guid accountId,
+        CancellationToken cancellationToken = default)
+    {
+        return (await this.Provider.GetRepository<MarketCredit>().GetAllAsync(cancellationToken).ConfigureAwait(false))
+            .Where(credit => credit.AccountId == accountId && credit.CollectedAt is null)
+            .OrderBy(credit => credit.CreatedAt)
+            .ThenBy(credit => credit.Id)
+            .ToList<DataModel.Entities.MarketCredit>();
+    }
+
+    /// <inheritdoc />
     public async ValueTask<IReadOnlyList<DataModel.Entities.CashShopCoinGrant>> GetPendingCashShopCoinGrantsAsync(
         Guid accountId,
         CancellationToken cancellationToken = default)

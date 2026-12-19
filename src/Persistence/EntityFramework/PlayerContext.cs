@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using MUnique.OpenMU.Persistence.EntityFramework.Json;
 using MUnique.OpenMU.Persistence.EntityFramework.Model;
 
 /// <summary>
@@ -335,6 +336,96 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
         {
             return await this.Context.Set<CashShopCoinGrant>()
                 .FirstOrDefaultAsync(grant => grant.Reference == reference, cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<DataModel.Entities.MarketListing>> SearchMarketListingsAsync(
+        MarketListingQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        using (this.RepositoryProvider.ContextStack.UseContext(this))
+        {
+            var filtered = ApplyFilter(this.Context.Set<MarketListing>().AsNoTracking(), query);
+            var sorted = query.Sort switch
+            {
+                MarketListingSort.PriceAscending => filtered.OrderBy(listing => listing.PriceItemGroup != null).ThenBy(listing => listing.Price).ThenBy(listing => listing.ListedAt),
+                MarketListingSort.PriceDescending => filtered.OrderBy(listing => listing.PriceItemGroup != null).ThenByDescending(listing => listing.Price).ThenBy(listing => listing.ListedAt),
+                _ => filtered.OrderByDescending(listing => listing.ListedAt),
+            };
+
+            return await sorted
+                .ThenBy(listing => listing.Id)
+                .Skip(query.Skip)
+                .Take(query.Take)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<int> CountMarketListingsAsync(
+        MarketListingQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        using (this.RepositoryProvider.ContextStack.UseContext(this))
+        {
+            return await ApplyFilter(this.Context.Set<MarketListing>().AsNoTracking(), query)
+                .CountAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<DataModel.Entities.MarketListing?> LoadMarketListingAsync(
+        Guid listingId,
+        CancellationToken cancellationToken = default)
+    {
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        using (this.RepositoryProvider.ContextStack.UseContext(this))
+        {
+            if (this.Context.ChangeTracker.Entries<MarketListing>().FirstOrDefault(e => e.Entity.Id == listingId) is { } entry)
+            {
+                // An earlier state of the listing may still be tracked, e.g. after a failed save. The database is the truth.
+                this.Context.Entry(entry.Entity).State = EntityState.Detached;
+            }
+
+            (this.RepositoryProvider as ICacheAwareRepositoryProvider)?.EnsureCachesForCurrentGameConfiguration();
+            await this.Context.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                var loader = new AccountJsonObjectLoader((this.RepositoryProvider as CacheAwareRepositoryProvider)?.ConfigurationReferences);
+                var listing = await loader.LoadObjectAsync<MarketListing>(listingId, this.Context, cancellationToken).ConfigureAwait(false);
+                if (listing is not null)
+                {
+                    this.Context.Attach(listing);
+                }
+
+                return listing;
+            }
+            finally
+            {
+                await this.Context.Database.CloseConnectionAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<DataModel.Entities.MarketCredit>> GetUncollectedMarketCreditsAsync(
+        Guid accountId,
+        CancellationToken cancellationToken = default)
+    {
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        using (this.RepositoryProvider.ContextStack.UseContext(this))
+        {
+            return await this.Context.Set<MarketCredit>()
+                .Where(credit => credit.AccountId == accountId && credit.CollectedAt == null)
+                .OrderBy(credit => credit.CreatedAt)
+                .ThenBy(credit => credit.Id)
+                .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
         }
     }
@@ -672,5 +763,90 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
             character.RawAttributes.Where(a => a.DefinitionId == levelAttributeId).Select(a => a.Value).FirstOrDefault(),
             character.RawAttributes.Where(a => a.DefinitionId == masterLevelAttributeId).Select(a => a.Value).FirstOrDefault(),
             character.RawAttributes.Where(a => a.DefinitionId == resetsAttributeId).Select(a => a.Value).FirstOrDefault()));
+    }
+
+    private static IQueryable<MarketListing> ApplyFilter(IQueryable<MarketListing> listings, MarketListingQuery query)
+    {
+        listings = listings.Where(listing => listing.Status == query.Status);
+        if (query.SellerAccountId is { } seller)
+        {
+            listings = listings.Where(listing => listing.SellerAccountId == seller);
+        }
+
+        if (query.ItemGroups.Count > 0)
+        {
+            var groups = query.ItemGroups.ToList();
+            listings = listings.Where(listing => groups.Contains(listing.ItemGroup));
+        }
+
+        if (query.ItemNumber is { } number)
+        {
+            listings = listings.Where(listing => listing.ItemNumber == number);
+        }
+
+        if (query.ClassBit is { } classBit)
+        {
+            listings = listings.Where(listing => listing.ClassMask == 0 || (listing.ClassMask & classBit) != 0);
+        }
+
+        if (query.MinimumRequiredLevel is { } minLevel)
+        {
+            listings = listings.Where(listing => listing.RequiredLevel >= minLevel);
+        }
+
+        if (query.MaximumRequiredLevel is { } maxLevel)
+        {
+            listings = listings.Where(listing => listing.RequiredLevel <= maxLevel);
+        }
+
+        if (query.MinimumItemLevel is { } minItemLevel)
+        {
+            listings = listings.Where(listing => listing.ItemLevel >= minItemLevel);
+        }
+
+        if (query.OnlyExcellent)
+        {
+            listings = listings.Where(listing => listing.IsExcellent);
+        }
+
+        if (query.OnlyAncient)
+        {
+            listings = listings.Where(listing => listing.IsAncient);
+        }
+
+        if (query.OnlySockets)
+        {
+            listings = listings.Where(listing => listing.HasSockets);
+        }
+
+        if (query.OnlyLuck)
+        {
+            listings = listings.Where(listing => listing.HasLuck);
+        }
+
+        if (query.OnlySkill)
+        {
+            listings = listings.Where(listing => listing.HasSkill);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.NameContains))
+        {
+            var pattern = "%" + query.NameContains.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+            listings = listings.Where(listing => EF.Functions.ILike(listing.ItemName, pattern));
+        }
+
+        if (query.OnlyZenPrices is { } onlyZen)
+        {
+            listings = onlyZen
+                ? listings.Where(listing => listing.PriceItemGroup == null)
+                : listings.Where(listing => listing.PriceItemGroup != null);
+        }
+
+        if (query.ExpiresBefore is { } before)
+        {
+            listings = listings.Where(listing => listing.ExpiresAt < before);
+        }
+
+        return listings;
     }
 }

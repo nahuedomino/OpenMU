@@ -193,6 +193,47 @@ public interface IPlayerContext : IContext
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Searches listings of the global market. The listings are not tracked by this context and their
+    /// <see cref="MarketListing.Storage"/> isn't loaded.
+    /// </summary>
+    /// <param name="query">The query.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The listings of the requested page.</returns>
+    ValueTask<IReadOnlyList<MarketListing>> SearchMarketListingsAsync(
+        MarketListingQuery query,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Counts the listings of the global market which match the query, without paging.
+    /// </summary>
+    /// <param name="query">The query.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The number of matching listings.</returns>
+    ValueTask<int> CountMarketListingsAsync(
+        MarketListingQuery query,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Loads a listing of the global market with its item, and attaches it to this context.
+    /// </summary>
+    /// <param name="listingId">The identifier of the listing.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The listing; Otherwise, null, if it doesn't exist.</returns>
+    ValueTask<MarketListing?> LoadMarketListingAsync(
+        Guid listingId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Gets the payments of the global market which the account didn't collect yet, tracked by this context.
+    /// </summary>
+    /// <param name="accountId">The identifier of the account.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The payments, the oldest first.</returns>
+    ValueTask<IReadOnlyList<MarketCredit>> GetUncollectedMarketCreditsAsync(
+        Guid accountId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Gets the identifier of an account by its login name, without loading the account.
     /// </summary>
     /// <param name="loginName">The login name.</param>

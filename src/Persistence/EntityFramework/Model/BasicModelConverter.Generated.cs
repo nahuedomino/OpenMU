@@ -128,6 +128,8 @@ internal sealed class BasicModelConverter
             LevelBonus value => this.Convert(value),
             LevelDependentDamage value => this.Convert(value),
             MagicEffectDefinition value => this.Convert(value),
+            MarketCredit value => this.Convert(value),
+            MarketListing value => this.Convert(value),
             MasterSkillDefinition value => this.Convert(value),
             MasterSkillRoot value => this.Convert(value),
             MiniGameChangeEvent value => this.Convert(value),
@@ -2537,6 +2539,64 @@ internal sealed class BasicModelConverter
             }
         }
 
+        return target;
+    }
+
+    private BasicModel.MarketCredit Convert(MarketCredit source)
+    {
+        if (this._converted.TryGetValue(source, out var converted))
+        {
+            return (BasicModel.MarketCredit)converted;
+        }
+
+        var target = new BasicModel.MarketCredit();
+        this._converted.Add(source, target);
+        target.Id = source.Id;
+        target.AccountId = source.AccountId;
+        target.ListingId = source.ListingId;
+        target.Amount = source.Amount;
+        target.CurrencyItemGroup = source.CurrencyItemGroup;
+        target.CurrencyItemNumber = source.CurrencyItemNumber;
+        target.CreatedAt = source.CreatedAt;
+        target.CollectedAt = source.CollectedAt;
+        return target;
+    }
+
+    private BasicModel.MarketListing Convert(MarketListing source)
+    {
+        if (this._converted.TryGetValue(source, out var converted))
+        {
+            return (BasicModel.MarketListing)converted;
+        }
+
+        var target = new BasicModel.MarketListing();
+        this._converted.Add(source, target);
+        target.Id = source.Id;
+        target.SellerAccountId = source.SellerAccountId;
+        target.SellerCharacterName = source.SellerCharacterName;
+        target.Storage = (MUnique.OpenMU.DataModel.Entities.ItemStorage)this.ConvertObject(source.Storage)!;
+        target.Price = source.Price;
+        target.PriceItemGroup = source.PriceItemGroup;
+        target.PriceItemNumber = source.PriceItemNumber;
+        target.FeePaid = source.FeePaid;
+        target.ListedAt = source.ListedAt;
+        target.ExpiresAt = source.ExpiresAt;
+        target.Status = source.Status;
+        target.BuyerAccountId = source.BuyerAccountId;
+        target.BuyerCharacterName = source.BuyerCharacterName;
+        target.ClosedAt = source.ClosedAt;
+        target.ItemGroup = source.ItemGroup;
+        target.ItemNumber = source.ItemNumber;
+        target.ItemLevel = source.ItemLevel;
+        target.RequiredLevel = source.RequiredLevel;
+        target.ClassMask = source.ClassMask;
+        target.IsExcellent = source.IsExcellent;
+        target.IsAncient = source.IsAncient;
+        target.HasSockets = source.HasSockets;
+        target.HasLuck = source.HasLuck;
+        target.HasSkill = source.HasSkill;
+        target.ItemName = source.ItemName;
+        target.ItemData = source.ItemData;
         return target;
     }
 
