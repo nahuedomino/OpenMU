@@ -5072,5 +5072,59 @@ namespace MUnique.OpenMU.GameLogic.Properties {
                 return ResourceManager.GetString("ShowWarpListAfterEnterWorldPlugIn_Description", resourceCulture);
             }
         }
+            
+        /// <summary>
+        ///   Looks up a localized string similar to Global market.
+        /// </summary>
+        public static string GlobalMarketFeaturePlugIn_Name {
+            get {
+                return ResourceManager.GetString("GlobalMarketFeaturePlugIn_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Players list items with a price at the market clerk, and other players buy them while the seller is offline. Payments and unsold items wait in the collection box of the seller..
+        /// </summary>
+        public static string GlobalMarketFeaturePlugIn_Description {
+            get {
+                return ResourceManager.GetString("GlobalMarketFeaturePlugIn_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Global market clerk.
+        /// </summary>
+        public static string GlobalMarketClerkPlugIn_Name {
+            get {
+                return ResourceManager.GetString("GlobalMarketClerkPlugIn_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Opens the global market window when a player talks to the market clerk..
+        /// </summary>
+        public static string GlobalMarketClerkPlugIn_Description {
+            get {
+                return ResourceManager.GetString("GlobalMarketClerkPlugIn_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Global market expiration.
+        /// </summary>
+        public static string GlobalMarketExpiryPlugIn_Name {
+            get {
+                return ResourceManager.GetString("GlobalMarketExpiryPlugIn_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Expires the listings of the global market whose time is over, once a minute..
+        /// </summary>
+        public static string GlobalMarketExpiryPlugIn_Description {
+            get {
+                return ResourceManager.GetString("GlobalMarketExpiryPlugIn_Description", resourceCulture);
+            }
+        }
     }
 }

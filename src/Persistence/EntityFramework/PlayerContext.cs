@@ -384,32 +384,54 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
         Guid listingId,
         CancellationToken cancellationToken = default)
     {
-        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        // An earlier state of the listing, or of its item, may still be tracked by this long-living context,
+        // e.g. when the player listed it before, or the item was in the inventory once. The database is the truth.
+        if (this.Context.ChangeTracker.Entries<MarketListing>().FirstOrDefault(e => e.Entity.Id == listingId)?.Entity is { } trackedListing)
+        {
+            this.Detach(trackedListing);
+        }
+
+        MarketListing? listing;
+        using (var l = await this.LockAsync(cancellationToken).ConfigureAwait(false))
         using (this.RepositoryProvider.ContextStack.UseContext(this))
         {
-            if (this.Context.ChangeTracker.Entries<MarketListing>().FirstOrDefault(e => e.Entity.Id == listingId) is { } entry)
-            {
-                // An earlier state of the listing may still be tracked, e.g. after a failed save. The database is the truth.
-                this.Context.Entry(entry.Entity).State = EntityState.Detached;
-            }
-
             (this.RepositoryProvider as ICacheAwareRepositoryProvider)?.EnsureCachesForCurrentGameConfiguration();
             await this.Context.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
             try
             {
                 var loader = new AccountJsonObjectLoader((this.RepositoryProvider as CacheAwareRepositoryProvider)?.ConfigurationReferences);
-                var listing = await loader.LoadObjectAsync<MarketListing>(listingId, this.Context, cancellationToken).ConfigureAwait(false);
-                if (listing is not null)
-                {
-                    this.Context.Attach(listing);
-                }
-
-                return listing;
+                listing = await loader.LoadObjectAsync<MarketListing>(listingId, this.Context, cancellationToken).ConfigureAwait(false);
             }
             finally
             {
                 await this.Context.Database.CloseConnectionAsync().ConfigureAwait(false);
             }
+        }
+
+        if (listing is null)
+        {
+            return null;
+        }
+
+        foreach (var item in listing.Storage?.Items ?? [])
+        {
+            if (this.Context.ChangeTracker.Entries<Model.Item>().FirstOrDefault(e => e.Entity.Id == item.GetId())?.Entity is { } trackedItem
+                && !ReferenceEquals(trackedItem, item))
+            {
+                this.Detach(trackedItem);
+            }
+        }
+
+        this.Attach(listing);
+        return listing;
+    }
+
+    /// <inheritdoc />
+    public void ForgetMarketEntities(IEnumerable<object> entities)
+    {
+        foreach (var entity in entities)
+        {
+            this.Detach(entity);
         }
     }
 

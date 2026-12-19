@@ -1846,4 +1846,22 @@
   <data name="ShowWarpListAfterEnterWorldPlugIn_Description" xml:space="preserve">
     <value>Tells the client which warps the player can select in the warp window, when the player enters the game.</value>
   </data>
+  <data name="GlobalMarketFeaturePlugIn_Name" xml:space="preserve">
+    <value>Global market</value>
+  </data>
+  <data name="GlobalMarketFeaturePlugIn_Description" xml:space="preserve">
+    <value>Players list items with a price at the market clerk, and other players buy them while the seller is offline. Payments and unsold items wait in the collection box of the seller.</value>
+  </data>
+  <data name="GlobalMarketClerkPlugIn_Name" xml:space="preserve">
+    <value>Global market clerk</value>
+  </data>
+  <data name="GlobalMarketClerkPlugIn_Description" xml:space="preserve">
+    <value>Opens the global market window when a player talks to the market clerk.</value>
+  </data>
+  <data name="GlobalMarketExpiryPlugIn_Name" xml:space="preserve">
+    <value>Global market expiration</value>
+  </data>
+  <data name="GlobalMarketExpiryPlugIn_Description" xml:space="preserve">
+    <value>Expires the listings of the global market whose time is over, once a minute.</value>
+  </data>
 </root>

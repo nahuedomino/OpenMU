@@ -1,0 +1,375 @@
+// <copyright file="GlobalMarketTests.cs" company="MUnique">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace MUnique.OpenMU.Tests;
+
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+using MUnique.OpenMU.DataModel.Configuration;
+using MUnique.OpenMU.DataModel.Configuration.Items;
+using MUnique.OpenMU.DataModel.Entities;
+using MUnique.OpenMU.GameLogic;
+using MUnique.OpenMU.GameLogic.Attributes;
+using MUnique.OpenMU.GameLogic.GlobalMarket;
+using MUnique.OpenMU.GameLogic.NPC;
+using MUnique.OpenMU.GameLogic.Views.GlobalMarket;
+using MUnique.OpenMU.Persistence;
+using MUnique.OpenMU.Persistence.InMemory;
+using MUnique.OpenMU.PlugIns;
+
+/// <summary>
+/// Tests the global market of MU Volta: listing, buying with zen and jewels, cancelling, collecting and expiring,
+/// with the in-memory persistence.
+/// </summary>
+[TestFixture]
+public class GlobalMarketTests
+{
+    private const short ClerkNumber = 547;
+
+    private readonly GlobalMarketActions _actions = new();
+
+    private GameContext _gameContext = null!;
+    private GlobalMarketConfiguration _configuration = null!;
+    private ItemDefinition _sword = null!;
+    private ItemDefinition _bless = null!;
+    private ItemDefinition _blessBundle = null!;
+
+    /// <summary>
+    /// Sets up a game context with the market enabled, a sword, Jewel of Bless and its bundle.
+    /// </summary>
+    [SetUp]
+    public void SetUp()
+    {
+        var gameConfiguration = PlayerTestHelper.CreateGameConfiguration();
+        gameConfiguration.MaximumInventoryMoney = 2_000_000_000;
+        this._sword = CreateDefinition(0, 0, "Kris", 1, 2);
+        this._bless = CreateDefinition(14, 13, "Jewel of Bless", 1, 1);
+        this._blessBundle = CreateDefinition(12, 30, "Bless Bundle", 1, 1);
+        gameConfiguration.Items.Add(this._sword);
+        gameConfiguration.Items.Add(this._bless);
+        gameConfiguration.Items.Add(this._blessBundle);
+        var mix = new Persistence.BasicModel.JewelMix { SingleJewel = this._bless, MixedJewel = this._blessBundle };
+        Mock.Get(gameConfiguration).Setup(c => c.JewelMixes).Returns(new List<JewelMix> { mix });
+
+        var mapInitializer = new MapInitializer(gameConfiguration, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
+        this._gameContext = new GameContext(gameConfiguration, new InMemoryPersistenceContextProvider(), mapInitializer, new NullLoggerFactory(), new PlugInManager(null, new NullLoggerFactory(), null, null), NullDropGenerator.Instance, new ConfigurationChangeMediator());
+        mapInitializer.PlugInManager = this._gameContext.PlugInManager;
+        mapInitializer.PathFinderPool = this._gameContext.PathFinderPool;
+        this._configuration = new GlobalMarketConfiguration { ClerkNpcNumber = ClerkNumber };
+        this._gameContext.FeaturePlugIns.AddPlugIn(new GlobalMarketFeaturePlugIn { Configuration = this._configuration }, true);
+    }
+
+    /// <summary>
+    /// Fees, tax and payout.
+    /// </summary>
+    [Test]
+    public void FeesAndTax()
+    {
+        var configuration = new GlobalMarketConfiguration();
+        Assert.That(MarketRules.CalculateListingFee(configuration, 100_000, true), Is.EqualTo(10_000), "minimum fee");
+        Assert.That(MarketRules.CalculateListingFee(configuration, 5_000_001, true), Is.EqualTo(50_001), "1 %, rounded up");
+        Assert.That(MarketRules.CalculateListingFee(configuration, 20, false), Is.EqualTo(10_000), "item prices pay the minimum");
+        Assert.That(MarketRules.CalculateTax(configuration, 1_000_019), Is.EqualTo(50_000), "5 %, rounded down");
+        Assert.That(MarketRules.CalculatePayout(configuration, 1_000_019), Is.EqualTo(950_019));
+        Assert.That(MarketRules.CalculatePayout(configuration, 19), Is.EqualTo(19), "the tax of 19 jewels rounds down to 0");
+    }
+
+    /// <summary>
+    /// Price checks.
+    /// </summary>
+    [Test]
+    public void PriceChecks()
+    {
+        var configuration = new GlobalMarketConfiguration();
+        Assert.That(MarketRules.CheckPrice(configuration, 0, null, 2_000_000_000), Is.EqualTo(MarketResult.InvalidPrice));
+        Assert.That(MarketRules.CheckPrice(configuration, 1_000, null, 2_000_000_000), Is.EqualTo(MarketResult.Success));
+        Assert.That(MarketRules.CheckPrice(configuration, 2_000_000_001, null, 2_000_000_000), Is.EqualTo(MarketResult.InvalidPrice));
+        Assert.That(MarketRules.CheckPrice(configuration, 10, (14, 13), 2_000_000_000), Is.EqualTo(MarketResult.Success));
+        Assert.That(MarketRules.CheckPrice(configuration, 10_001, (14, 13), 2_000_000_000), Is.EqualTo(MarketResult.InvalidPrice));
+        Assert.That(MarketRules.CheckPrice(configuration, 10, (14, 15), 2_000_000_000), Is.EqualTo(MarketResult.CurrencyNotAllowed), "Jewel of Chaos is 12/15");
+    }
+
+    /// <summary>
+    /// Jewels are paid out in bundles of 30, 20 and 10 first.
+    /// </summary>
+    [Test]
+    public void SplitIntoRows()
+    {
+        Assert.That(MarketRules.SplitIntoRows(67, true), Is.EqualTo(new (byte?, int)[] { (2, 30), (2, 30), (null, 1), (null, 1), (null, 1), (null, 1), (null, 1), (null, 1), (null, 1) }));
+        Assert.That(MarketRules.SplitIntoRows(42, true), Is.EqualTo(new (byte?, int)[] { (2, 30), (0, 10), (null, 1), (null, 1) }));
+        Assert.That(MarketRules.SplitIntoRows(3, false), Is.EqualTo(new (byte?, int)[] { (null, 1), (null, 1), (null, 1) }));
+    }
+
+    /// <summary>
+    /// The configured price items.
+    /// </summary>
+    [Test]
+    public void ParsePriceItems()
+    {
+        Assert.That(MarketRules.ParsePriceItems(new GlobalMarketConfiguration()), Is.EqualTo(new (byte, short)[] { (14, 13), (14, 14), (12, 15), (14, 16), (14, 22) }));
+    }
+
+    /// <summary>
+    /// A listing needs the clerk.
+    /// </summary>
+    [Test]
+    public async Task ListingNeedsTheClerkAsync()
+    {
+        var seller = await this.CreatePlayerAsync("Seller", 1_000_000, atClerk: false).ConfigureAwait(false);
+        var slot = await this.AddItemAsync(seller, this._sword).ConfigureAwait(false);
+
+        var result = await this._actions.ListItemAsync(seller, slot, 500_000, null, [1, 2, 3]).ConfigureAwait(false);
+
+        Assert.That(result, Is.EqualTo(MarketResult.NotAtClerk));
+        Assert.That(seller.Inventory!.GetItem(slot), Is.Not.Null);
+        Assert.That(seller.Money, Is.EqualTo(1_000_000));
+    }
+
+    /// <summary>
+    /// Listing takes the item and the fee; another player buys it with zen; the seller collects the payout.
+    /// </summary>
+    [Test]
+    public async Task ListBuyAndCollectZenAsync()
+    {
+        var seller = await this.CreatePlayerAsync("Seller", 1_000_000).ConfigureAwait(false);
+        var buyer = await this.CreatePlayerAsync("Buyer", 3_000_000).ConfigureAwait(false);
+        var slot = await this.AddItemAsync(seller, this._sword).ConfigureAwait(false);
+        var sword = seller.Inventory!.GetItem(slot)!;
+
+        Assert.That(await this._actions.ListItemAsync(seller, slot, 2_000_000, null, [1, 2, 3]).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+        Assert.That(seller.Inventory.GetItem(slot), Is.Null);
+        Assert.That(seller.Money, Is.EqualTo(1_000_000 - 20_000));
+
+        var listing = (await this.SearchActiveAsync(buyer).ConfigureAwait(false)).Single();
+        Assert.That(listing.SellerCharacterName, Is.EqualTo("Seller"));
+        Assert.That(listing.ItemName, Is.EqualTo("Kris"));
+        Assert.That(listing.ItemData, Is.EqualTo(new byte[] { 1, 2, 3 }));
+
+        Assert.That(await this._actions.BuyAsync(buyer, listing.Id, 1_999_999).ConfigureAwait(false), Is.EqualTo(MarketResult.PriceChanged));
+        Assert.That(await this._actions.BuyAsync(seller, listing.Id, 2_000_000).ConfigureAwait(false), Is.EqualTo(MarketResult.OwnListing));
+        Assert.That(await this._actions.BuyAsync(buyer, listing.Id, 2_000_000).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+        Assert.That(buyer.Money, Is.EqualTo(1_000_000));
+        Assert.That(buyer.Inventory!.Items, Does.Contain(sword));
+        Assert.That(await this.SearchActiveAsync(buyer).ConfigureAwait(false), Is.Empty);
+        Assert.That(await this._actions.BuyAsync(buyer, listing.Id, 2_000_000).ConfigureAwait(false), Is.EqualTo(MarketResult.ListingNotAvailable));
+
+        Assert.That(await this._actions.CollectAsync(seller).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+        Assert.That(seller.Money, Is.EqualTo(980_000 + 1_900_000));
+        Assert.That(await this._actions.CollectAsync(seller).ConfigureAwait(false), Is.EqualTo(MarketResult.NothingToCollect));
+    }
+
+    /// <summary>
+    /// A purchase without enough zen changes nothing.
+    /// </summary>
+    [Test]
+    public async Task NotEnoughZenAsync()
+    {
+        var seller = await this.CreatePlayerAsync("Seller", 1_000_000).ConfigureAwait(false);
+        var buyer = await this.CreatePlayerAsync("Buyer", 100).ConfigureAwait(false);
+        var slot = await this.AddItemAsync(seller, this._sword).ConfigureAwait(false);
+        await this._actions.ListItemAsync(seller, slot, 2_000_000, null, []).ConfigureAwait(false);
+        var listing = (await this.SearchActiveAsync(buyer).ConfigureAwait(false)).Single();
+
+        Assert.That(await this._actions.BuyAsync(buyer, listing.Id, 2_000_000).ConfigureAwait(false), Is.EqualTo(MarketResult.NotEnoughZen));
+        Assert.That(buyer.Money, Is.EqualTo(100));
+        Assert.That(buyer.Inventory!.Items, Is.Empty);
+        Assert.That(await this.SearchActiveAsync(buyer).ConfigureAwait(false), Has.Count.EqualTo(1));
+    }
+
+    /// <summary>
+    /// A jewel price takes the jewels of the buyer; the seller collects bundles and singles.
+    /// </summary>
+    [Test]
+    public async Task BuyWithJewelsAsync()
+    {
+        var seller = await this.CreatePlayerAsync("Seller", 1_000_000).ConfigureAwait(false);
+        var buyer = await this.CreatePlayerAsync("Buyer", 0).ConfigureAwait(false);
+        var slot = await this.AddItemAsync(seller, this._sword).ConfigureAwait(false);
+        Assert.That(await this._actions.ListItemAsync(seller, slot, 23, (14, 13), []).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+        Assert.That(seller.Money, Is.EqualTo(1_000_000 - 10_000));
+        for (var i = 0; i < 25; i++)
+        {
+            await this.AddItemAsync(buyer, this._bless).ConfigureAwait(false);
+        }
+
+        var listing = (await this.SearchActiveAsync(buyer).ConfigureAwait(false)).Single();
+        Assert.That(await this._actions.BuyAsync(buyer, listing.Id, 23).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+        Assert.That(buyer.Inventory!.Items.Count(i => i.Definition == this._bless), Is.EqualTo(2));
+        Assert.That(buyer.Inventory.Items.Count(i => i.Definition == this._sword), Is.EqualTo(1));
+
+        // 23 - 5 % (1.15, rounded down to 1) = 22 = one bundle of 20 and 2 singles.
+        Assert.That(await this._actions.CollectAsync(seller).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+        Assert.That(seller.Inventory!.Items.Where(i => i.Definition == this._blessBundle).Select(i => i.Level), Is.EqualTo(new byte[] { 1 }));
+        Assert.That(seller.Inventory.Items.Count(i => i.Definition == this._bless), Is.EqualTo(2));
+    }
+
+    /// <summary>
+    /// Two buyers at the same time: one gets the item, the other one pays nothing.
+    /// </summary>
+    [Test]
+    public async Task ConcurrentBuyersAsync()
+    {
+        var seller = await this.CreatePlayerAsync("Seller", 1_000_000).ConfigureAwait(false);
+        var buyers = new List<Player>();
+        for (var i = 0; i < 4; i++)
+        {
+            buyers.Add(await this.CreatePlayerAsync($"Buyer{i}", 5_000_000).ConfigureAwait(false));
+        }
+
+        var slot = await this.AddItemAsync(seller, this._sword).ConfigureAwait(false);
+        await this._actions.ListItemAsync(seller, slot, 2_000_000, null, []).ConfigureAwait(false);
+        var listing = (await this.SearchActiveAsync(seller).ConfigureAwait(false)).Single();
+
+        var results = await Task.WhenAll(buyers.Select(b => Task.Run(() => this._actions.BuyAsync(b, listing.Id, 2_000_000).AsTask()))).ConfigureAwait(false);
+
+        Assert.That(results.Count(r => r == MarketResult.Success), Is.EqualTo(1));
+        Assert.That(results.Count(r => r == MarketResult.ListingNotAvailable), Is.EqualTo(3));
+        Assert.That(buyers.Sum(b => (long)b.Money), Is.EqualTo((4 * 5_000_000L) - 2_000_000));
+        Assert.That(buyers.Sum(b => b.Inventory!.Items.Count()), Is.EqualTo(1));
+    }
+
+    /// <summary>
+    /// A cancelled listing returns the item to the collection box; only the seller can cancel it.
+    /// </summary>
+    [Test]
+    public async Task CancelAndCollectAsync()
+    {
+        var seller = await this.CreatePlayerAsync("Seller", 1_000_000).ConfigureAwait(false);
+        var other = await this.CreatePlayerAsync("Other", 1_000_000).ConfigureAwait(false);
+        var slot = await this.AddItemAsync(seller, this._sword).ConfigureAwait(false);
+        var sword = seller.Inventory!.GetItem(slot)!;
+        await this._actions.ListItemAsync(seller, slot, 2_000_000, null, []).ConfigureAwait(false);
+        var listing = (await this.SearchActiveAsync(seller).ConfigureAwait(false)).Single();
+
+        Assert.That(await this._actions.CancelAsync(other, listing.Id).ConfigureAwait(false), Is.EqualTo(MarketResult.NotOwnListing));
+        Assert.That(await this._actions.CancelAsync(seller, listing.Id).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+        Assert.That(await this._actions.BuyAsync(other, listing.Id, 2_000_000).ConfigureAwait(false), Is.EqualTo(MarketResult.ListingNotAvailable));
+
+        await this._actions.ShowCollectionAsync(seller).ConfigureAwait(false);
+        Mock.Get(seller.ViewPlugIns.GetPlugIn<IGlobalMarketViewPlugIn>()!)
+            .Verify(p => p.ShowCollectionAsync(It.Is<IReadOnlyList<(byte? Group, short? Number, long Amount)>>(c => c.Count == 0), It.Is<IReadOnlyList<MarketListing>>(l => l.Count == 1)), Times.Once);
+
+        Assert.That(await this._actions.CollectAsync(seller).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+        Assert.That(seller.Inventory.Items, Does.Contain(sword));
+        Assert.That(seller.Money, Is.EqualTo(980_000), "the fee isn't returned");
+        Assert.That(await this._actions.CollectAsync(seller).ConfigureAwait(false), Is.EqualTo(MarketResult.NothingToCollect));
+    }
+
+    /// <summary>
+    /// Listings expire after their time and can't be bought anymore.
+    /// </summary>
+    [Test]
+    public async Task ExpireAsync()
+    {
+        var seller = await this.CreatePlayerAsync("Seller", 1_000_000).ConfigureAwait(false);
+        var buyer = await this.CreatePlayerAsync("Buyer", 5_000_000).ConfigureAwait(false);
+        var slot = await this.AddItemAsync(seller, this._sword).ConfigureAwait(false);
+        await this._actions.ListItemAsync(seller, slot, 2_000_000, null, []).ConfigureAwait(false);
+        var listing = (await this.SearchActiveAsync(seller).ConfigureAwait(false)).Single();
+
+        Assert.That(await this._actions.ExpireListingsAsync(this._gameContext, DateTime.UtcNow.AddHours(71)).ConfigureAwait(false), Is.EqualTo(0));
+        Assert.That(await this._actions.ExpireListingsAsync(this._gameContext, DateTime.UtcNow.AddHours(73)).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await this._actions.BuyAsync(buyer, listing.Id, 2_000_000).ConfigureAwait(false), Is.EqualTo(MarketResult.ListingNotAvailable));
+        Assert.That(await this._actions.CollectAsync(seller).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+        Assert.That(seller.Inventory!.Items.Count(), Is.EqualTo(1));
+    }
+
+    /// <summary>
+    /// At most the configured number of active listings per account.
+    /// </summary>
+    [Test]
+    public async Task TooManyListingsAsync()
+    {
+        this._configuration.MaximumActiveListingsPerAccount = 2;
+        var seller = await this.CreatePlayerAsync("Seller", 1_000_000).ConfigureAwait(false);
+        for (var i = 0; i < 2; i++)
+        {
+            var s = await this.AddItemAsync(seller, this._sword).ConfigureAwait(false);
+            Assert.That(await this._actions.ListItemAsync(seller, s, 1_000, null, []).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+        }
+
+        var slot = await this.AddItemAsync(seller, this._sword).ConfigureAwait(false);
+        Assert.That(await this._actions.ListItemAsync(seller, slot, 1_000, null, []).ConfigureAwait(false), Is.EqualTo(MarketResult.TooManyListings));
+    }
+
+    /// <summary>
+    /// Items which can't be traded can't be listed.
+    /// </summary>
+    [Test]
+    public async Task NotSellableAsync()
+    {
+        var seller = await this.CreatePlayerAsync("Seller", 1_000_000).ConfigureAwait(false);
+        this._sword.IsTradable = false;
+        var slot = await this.AddItemAsync(seller, this._sword).ConfigureAwait(false);
+        Assert.That(await this._actions.ListItemAsync(seller, slot, 1_000, null, []).ConfigureAwait(false), Is.EqualTo(MarketResult.ItemNotSellable));
+    }
+
+    /// <summary>
+    /// The search filter of the in-memory persistence: name, group and currency.
+    /// </summary>
+    [Test]
+    public async Task SearchFilterAsync()
+    {
+        var seller = await this.CreatePlayerAsync("Seller", 1_000_000).ConfigureAwait(false);
+        var s1 = await this.AddItemAsync(seller, this._sword).ConfigureAwait(false);
+        await this._actions.ListItemAsync(seller, s1, 3_000, null, []).ConfigureAwait(false);
+        var s2 = await this.AddItemAsync(seller, this._bless).ConfigureAwait(false);
+        Assert.That(await this._actions.ListItemAsync(seller, s2, 5, (14, 13), []).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+
+        var context = seller.PersistenceContext;
+        Assert.That(await context.CountMarketListingsAsync(new MarketListingQuery(MarketListingStatus.Active) { NameContains = "kri" }).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await context.CountMarketListingsAsync(new MarketListingQuery(MarketListingStatus.Active) { ItemGroups = [14] }).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await context.CountMarketListingsAsync(new MarketListingQuery(MarketListingStatus.Active) { OnlyZenPrices = false }).ConfigureAwait(false), Is.EqualTo(1));
+        var sorted = await context.SearchMarketListingsAsync(new MarketListingQuery(MarketListingStatus.Active) { Sort = MarketListingSort.PriceAscending }).ConfigureAwait(false);
+        Assert.That(sorted.Select(l => l.ItemName), Is.EqualTo(new[] { "Kris", "Jewel of Bless" }), "zen prices first");
+    }
+
+    private static ItemDefinition CreateDefinition(byte group, short number, string name, byte width, byte height)
+    {
+        return new Persistence.BasicModel.ItemDefinition
+        {
+            Group = group,
+            Number = number,
+            Name = name,
+            Width = width,
+            Height = height,
+            Durability = 1,
+            IsTradable = true,
+            IsPersonalStoreSellable = true,
+        };
+    }
+
+    private async ValueTask<IReadOnlyList<MarketListing>> SearchActiveAsync(Player player)
+    {
+        return await player.PersistenceContext.SearchMarketListingsAsync(new MarketListingQuery(MarketListingStatus.Active)).ConfigureAwait(false);
+    }
+
+    private async ValueTask<Player> CreatePlayerAsync(string name, int money, bool atClerk = true)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync(this._gameContext).ConfigureAwait(false);
+        var account = new Persistence.BasicModel.Account { Id = Guid.NewGuid(), LoginName = name };
+        player.Account = account;
+        player.SelectedCharacter!.Name = name;
+        player.Attributes![Stats.Level] = 100;
+        player.Money = money;
+        if (atClerk)
+        {
+            player.OpenedNpc = new NonPlayerCharacter(null!, new MonsterDefinition { Number = ClerkNumber }, null!);
+            await player.PlayerState.TryAdvanceToAsync(PlayerState.NpcDialogOpened).ConfigureAwait(false);
+        }
+
+        return player;
+    }
+
+    private async ValueTask<byte> AddItemAsync(Player player, ItemDefinition definition)
+    {
+        var item = player.PersistenceContext.CreateNew<Item>();
+        item.Definition = definition;
+        item.Durability = 1;
+        var slot = player.Inventory!.CheckInvSpace(item) ?? throw new InvalidOperationException("inventory full");
+        item.ItemSlot = slot;
+        await player.Inventory.AddItemAsync(slot, item).ConfigureAwait(false);
+        return slot;
+    }
+}

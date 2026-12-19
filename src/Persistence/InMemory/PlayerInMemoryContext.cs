@@ -216,6 +216,12 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
     }
 
     /// <inheritdoc />
+    public void ForgetMarketEntities(IEnumerable<object> entities)
+    {
+        // The in-memory repositories are the database, and objects aren't tracked per context.
+    }
+
+    /// <inheritdoc />
     public async ValueTask<IReadOnlyList<DataModel.Entities.CashShopCoinGrant>> GetPendingCashShopCoinGrantsAsync(
         Guid accountId,
         CancellationToken cancellationToken = default)

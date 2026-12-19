@@ -1,0 +1,127 @@
+// <copyright file="GlobalMarketPacketsTests.cs" company="MUnique">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace MUnique.OpenMU.Tests;
+
+using System.Buffers.Binary;
+using MUnique.OpenMU.DataModel.Entities;
+using MUnique.OpenMU.GameLogic.GlobalMarket;
+using MUnique.OpenMU.GameServer.MessageHandler.MuVolta;
+using MUnique.OpenMU.Persistence;
+
+/// <summary>
+/// Tests the packets of the global market of MU Volta.
+/// </summary>
+[TestFixture]
+public class GlobalMarketPacketsTests
+{
+    /// <summary>
+    /// A search request with all filters.
+    /// </summary>
+    [Test]
+    public void ParseBrowse()
+    {
+        byte[] payload = [3, 0, 1, 0b0000_0001, 0b0100_0000, 2, 10, 0, 200, 0, 9, 1 | 8, 1, 4, (byte)'k', (byte)'r', (byte)'i', (byte)'s'];
+
+        Assert.That(GlobalMarketPackets.TryParseBrowse(payload, out var query, out var page), Is.True);
+        Assert.That(page, Is.EqualTo(3));
+        Assert.That(query.Sort, Is.EqualTo(MarketListingSort.PriceAscending));
+        Assert.That(query.ItemGroups, Is.EquivalentTo(new byte[] { 0, 14 }));
+        Assert.That(query.ClassBit, Is.EqualTo(4));
+        Assert.That(query.MinimumRequiredLevel, Is.EqualTo(10));
+        Assert.That(query.MaximumRequiredLevel, Is.EqualTo(200));
+        Assert.That(query.MinimumItemLevel, Is.EqualTo(9));
+        Assert.That(query.OnlyExcellent, Is.True);
+        Assert.That(query.OnlyLuck, Is.True);
+        Assert.That(query.OnlyAncient, Is.False);
+        Assert.That(query.OnlyZenPrices, Is.True);
+        Assert.That(query.NameContains, Is.EqualTo("kris"));
+        Assert.That(query.Status, Is.EqualTo(MarketListingStatus.Active));
+    }
+
+    /// <summary>
+    /// An empty search request means "everything".
+    /// </summary>
+    [Test]
+    public void ParseBrowseWithoutFilters()
+    {
+        byte[] payload = [0, 0, 0, 0, 0, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0];
+
+        Assert.That(GlobalMarketPackets.TryParseBrowse(payload, out var query, out _), Is.True);
+        Assert.That(query.ItemGroups, Is.Empty);
+        Assert.That(query.ClassBit, Is.Null);
+        Assert.That(query.MinimumRequiredLevel, Is.Null);
+        Assert.That(query.MaximumRequiredLevel, Is.Null);
+        Assert.That(query.NameContains, Is.Null);
+        Assert.That(query.OnlyZenPrices, Is.Null);
+        Assert.That(GlobalMarketPackets.TryParseBrowse(payload.AsSpan(0, 13), out _, out _), Is.False, "too short");
+    }
+
+    /// <summary>
+    /// The layout of a page.
+    /// </summary>
+    [Test]
+    public void WritePage()
+    {
+        var now = new DateTime(2026, 12, 20, 12, 0, 0, DateTimeKind.Utc);
+        var listing = new Persistence.BasicModel.MarketListing
+        {
+            Id = Guid.NewGuid(),
+            Price = 23,
+            PriceItemGroup = 14,
+            PriceItemNumber = 13,
+            ExpiresAt = now.AddMinutes(90),
+            SellerCharacterName = "Seller",
+            ItemData = [1, 2, 3, 4, 5],
+        };
+
+        var packet = GlobalMarketPackets.WritePage([listing], 2, 41, now);
+
+        Assert.That(packet[0], Is.EqualTo(0xC2));
+        Assert.That(BinaryPrimitives.ReadUInt16BigEndian(packet.AsSpan(1)), Is.EqualTo(packet.Length));
+        Assert.That(packet[3], Is.EqualTo(0xFA));
+        Assert.That(packet[4], Is.EqualTo(GlobalMarketPackets.ResponsePage));
+        Assert.That(BinaryPrimitives.ReadUInt16LittleEndian(packet.AsSpan(5)), Is.EqualTo(2));
+        Assert.That(BinaryPrimitives.ReadInt32LittleEndian(packet.AsSpan(7)), Is.EqualTo(41));
+        Assert.That(packet[11], Is.EqualTo(1));
+        var row = packet.AsSpan(12);
+        Assert.That(new Guid(row[..16]), Is.EqualTo(listing.Id));
+        Assert.That(BinaryPrimitives.ReadInt32LittleEndian(row[16..]), Is.EqualTo(23));
+        Assert.That(row[20], Is.EqualTo(14));
+        Assert.That(BinaryPrimitives.ReadUInt16LittleEndian(row[21..]), Is.EqualTo(13));
+        Assert.That(BinaryPrimitives.ReadUInt32LittleEndian(row[23..]), Is.EqualTo(90));
+        Assert.That(System.Text.Encoding.ASCII.GetString(row.Slice(27, 10)).TrimEnd('\0'), Is.EqualTo("Seller"));
+        Assert.That(row[37], Is.EqualTo(5));
+        Assert.That(row[38..].ToArray(), Is.EqualTo(new byte[] { 1, 2, 3, 4, 5 }));
+        Assert.That(packet.Length, Is.EqualTo(12 + 38 + 5));
+    }
+
+    /// <summary>
+    /// The window packet carries the rules and the price items.
+    /// </summary>
+    [Test]
+    public void WriteOpen()
+    {
+        var packet = GlobalMarketPackets.WriteOpen(true, new GlobalMarketConfiguration());
+
+        Assert.That(packet[4], Is.EqualTo(GlobalMarketPackets.ResponseOpen));
+        Assert.That(packet[5], Is.EqualTo(1), "at clerk");
+        Assert.That(packet[6], Is.EqualTo(1), "fee percent");
+        Assert.That(BinaryPrimitives.ReadInt32LittleEndian(packet.AsSpan(7)), Is.EqualTo(10_000));
+        Assert.That(packet[11], Is.EqualTo(5), "tax percent");
+        Assert.That(BinaryPrimitives.ReadUInt16LittleEndian(packet.AsSpan(12)), Is.EqualTo(72));
+        Assert.That(packet[14], Is.EqualTo(10));
+        Assert.That(packet[15], Is.EqualTo(5), "price items");
+        Assert.That(packet.Length, Is.EqualTo(16 + (5 * 3)));
+    }
+
+    /// <summary>
+    /// The result packet.
+    /// </summary>
+    [Test]
+    public void WriteResult()
+    {
+        Assert.That(GlobalMarketPackets.WriteResult(MarketResult.PriceChanged), Is.EqualTo(new byte[] { 0xC2, 0, 6, 0xFA, 0x0A, 13 }));
+    }
+}

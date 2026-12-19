@@ -234,6 +234,14 @@ public interface IPlayerContext : IContext
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Stops tracking saved entities of the global market (listings with their storage and remaining items, credits),
+    /// so that this long-living context doesn't keep stale copies of rows which other players change.
+    /// It doesn't delete anything.
+    /// </summary>
+    /// <param name="entities">The listings and credits.</param>
+    void ForgetMarketEntities(IEnumerable<object> entities);
+
+    /// <summary>
     /// Gets the identifier of an account by its login name, without loading the account.
     /// </summary>
     /// <param name="loginName">The login name.</param>
