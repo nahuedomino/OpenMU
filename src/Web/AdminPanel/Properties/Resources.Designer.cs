@@ -8294,5 +8294,58 @@ namespace MUnique.OpenMU.Web.AdminPanel.Properties {
                 return ResourceManager.GetString("DefaultsFormat", resourceCulture);
             }
         }
+            /// <summary>
+        ///   Looks up a localized string similar to Gift an item.
+        /// </summary>
+        public static string CashShopGiftPackage {
+            get {
+                return ResourceManager.GetString("CashShopGiftPackage", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Puts a package of the shop into the gift tab of the account'.
+        /// </summary>
+        public static string CashShopGiftPackageDescription {
+            get {
+                return ResourceManager.GetString("CashShopGiftPackageDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Package.
+        /// </summary>
+        public static string CashShopPackage {
+            get {
+                return ResourceManager.GetString("CashShopPackage", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sender shown in the game.
+        /// </summary>
+        public static string CashShopGiftSender {
+            get {
+                return ResourceManager.GetString("CashShopGiftSender", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The package was gifted..
+        /// </summary>
+        public static string CashShopPackageGifted {
+            get {
+                return ResourceManager.GetString("CashShopPackageGifted", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The package has no product which can be given..
+        /// </summary>
+        public static string CashShopPackageNotFound {
+            get {
+                return ResourceManager.GetString("CashShopPackageNotFound", resourceCulture);
+            }
+        }
     }
 }

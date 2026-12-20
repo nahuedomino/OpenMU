@@ -65,6 +65,34 @@ else
         <ValidationSummary />
     </EditForm>
 
+    <h2>@Resources.CashShopGiftPackage</h2>
+    <p class="text-muted">@Resources.CashShopGiftPackageDescription</p>
+    <EditForm Model="this._gift" OnValidSubmit="this.OnGiftAsync" class="row g-2 align-items-end mb-4">
+        <DataAnnotationsValidator />
+        <div class="col-12 col-md-auto">
+            <label class="form-label" for="package">@Resources.CashShopPackage</label>
+            <InputSelect id="package" class="form-select" @bind-Value="this._gift.PackageSequence">
+                <option value="0"></option>
+                @foreach (var package in this._packages)
+                {
+                    <option value="@package.Sequence">@package.Caption</option>
+                }
+            </InputSelect>
+        </div>
+        <div class="col-auto">
+            <label class="form-label" for="giftSender">@Resources.CashShopGiftSender</label>
+            <InputText id="giftSender" class="form-control" maxlength="10" @bind-Value="this._gift.SenderName" />
+        </div>
+        <div class="col-12 col-md">
+            <label class="form-label" for="giftReason">@Resources.Description</label>
+            <InputText id="giftReason" class="form-control" @bind-Value="this._gift.Reason" />
+        </div>
+        <div class="col-auto">
+            <button type="submit" class="btn btn-primary" disabled="@(this._isGranting || this._gift.PackageSequence == 0)">@Resources.CashShopGiftPackage</button>
+        </div>
+        <ValidationSummary />
+    </EditForm>
+
     <h2>@Resources.CashShopGrants</h2>
     <div class="table-responsive">
     <table class="table table-striped table-sm">

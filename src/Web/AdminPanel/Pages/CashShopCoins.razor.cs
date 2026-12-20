@@ -24,6 +24,8 @@ using MUnique.OpenMU.Web.Shared.Components.Toast;
 public partial class CashShopCoins : ComponentBase
 {
     private readonly GrantInput _input = new();
+    private readonly GiftInput _gift = new();
+    private IReadOnlyList<(int Sequence, string Caption)> _packages = [];
     private CashShopCoinSummary? _summary;
     private bool _isLoading = true;
     private bool _isGranting;
@@ -83,6 +85,11 @@ public partial class CashShopCoins : ComponentBase
         try
         {
             this._summary = await this.CoinService.GetSummaryAsync(this.LoginName).ConfigureAwait(true);
+            var configuration = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(true);
+            this._packages = (configuration.CashShopConfiguration?.Packages ?? Enumerable.Empty<CashShopPackage>())
+                .OrderBy(p => p.PackageSequence)
+                .Select(p => (p.PackageSequence, $"{p.PackageSequence}: {p.Name.GetTranslation(System.Globalization.CultureInfo.CurrentUICulture)} ({p.Price:N0} {CashShopCoinCaption.Get(p.CoinType)}{(p.IsForSale ? string.Empty : ", not for sale")})"))
+                .ToList();
         }
         catch (Exception ex)
         {
@@ -141,6 +148,84 @@ public partial class CashShopCoins : ComponentBase
         {
             this._isGranting = false;
         }
+    }
+
+    private async Task OnGiftAsync()
+    {
+        if (this._gift.PackageSequence == 0)
+        {
+            return;
+        }
+
+        this._isGranting = true;
+        try
+        {
+            var user = this.AuthenticationState is { } state ? (await state.ConfigureAwait(true)).User.Identity?.Name : null;
+            var sequence = this._gift.PackageSequence;
+            var sender = string.IsNullOrWhiteSpace(this._gift.SenderName) ? null : this._gift.SenderName.Trim();
+            var reason = string.IsNullOrWhiteSpace(this._gift.Reason) ? null : this._gift.Reason.Trim();
+            var reference = $"admin-gift:{Guid.NewGuid():N}";
+            var status = await this.Executor.ExecuteAsync(
+                AdminRoles.CashShop,
+                "cashshop_gift",
+                new { this.LoginName, PackageSequence = sequence, SenderName = sender, Reason = reason, Reference = reference },
+                async actor =>
+                {
+                    var result = await this.CoinService.GiftItemAsync(this.LoginName, sequence, 0, sender, null, reason, reference, actor.Name).ConfigureAwait(false);
+                    return result.Status;
+                },
+                default,
+                value => value is CashShopCoinGrantStatus.Created or CashShopCoinGrantStatus.AlreadyGranted).ConfigureAwait(true);
+            switch (status)
+            {
+                case CashShopCoinGrantStatus.Created:
+                    this.Logger.LogInformation("Admin {User} gifted the cash shop package {PackageSequence} to account {LoginName}.", user, sequence, this.LoginName);
+                    this.ToastService.ShowSuccess(Resources.CashShopPackageGifted);
+                    this._gift.PackageSequence = 0;
+                    this._gift.Reason = null;
+                    break;
+                case CashShopCoinGrantStatus.PackageNotFound:
+                    this.ToastService.ShowError(Resources.CashShopPackageNotFound);
+                    break;
+                default:
+                    this.ToastService.ShowError(Resources.CashShopCoinsAccountNotFound);
+                    break;
+            }
+
+            await this.LoadAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Error gifting a cash shop package to account {LoginName}.", this.LoginName);
+            this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+        }
+        finally
+        {
+            this._isGranting = false;
+        }
+    }
+
+    /// <summary>
+    /// The input of a gift.
+    /// </summary>
+    private sealed class GiftInput
+    {
+        /// <summary>
+        /// Gets or sets the package sequence; 0, if none is chosen.
+        /// </summary>
+        public int PackageSequence { get; set; }
+
+        /// <summary>
+        /// Gets or sets the sender shown in the game.
+        /// </summary>
+        [MaxLength(10)]
+        public string? SenderName { get; set; } = "MU Volta";
+
+        /// <summary>
+        /// Gets or sets the reason.
+        /// </summary>
+        [MaxLength(API.CashShopCoinGrantRequest.ReasonMaximumLength)]
+        public string? Reason { get; set; }
     }
 
     /// <summary>

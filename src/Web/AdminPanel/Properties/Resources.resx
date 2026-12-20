@@ -2743,4 +2743,22 @@
   <data name="EffectTimesHint" xml:space="preserve">
     <value>Which magic effects show players their remaining time:</value>
   </data>
+  <data name="CashShopGiftPackage" xml:space="preserve">
+    <value>Gift an item</value>
+  </data>
+  <data name="CashShopGiftPackageDescription" xml:space="preserve">
+    <value>Puts a package of the shop into the gift tab of the account's cash shop storage, without coins, also when the package isn't for sale or giftable in the game. The player moves it to the inventory.</value>
+  </data>
+  <data name="CashShopPackage" xml:space="preserve">
+    <value>Package</value>
+  </data>
+  <data name="CashShopGiftSender" xml:space="preserve">
+    <value>Sender shown in the game</value>
+  </data>
+  <data name="CashShopPackageGifted" xml:space="preserve">
+    <value>The package was gifted.</value>
+  </data>
+  <data name="CashShopPackageNotFound" xml:space="preserve">
+    <value>The package has no product which can be given.</value>
+  </data>
 </root>
