@@ -36,7 +36,7 @@ public class GlobalMarketViewPlugIn : IGlobalMarketViewPlugIn
 
     /// <inheritdoc />
     public ValueTask ShowPageAsync(IReadOnlyList<MarketListing> listings, int page, int totalCount)
-        => this.SendAsync(GlobalMarketPackets.WritePage(listings, page, totalCount, DateTime.UtcNow));
+        => this.SendAsync(GlobalMarketPackets.WritePage(listings, page, totalCount, DateTime.UtcNow, (this._player.Account as MUnique.OpenMU.Persistence.IIdentifiable)?.Id));
 
     /// <inheritdoc />
     public ValueTask ShowOwnListingsAsync(IReadOnlyList<MarketListing> listings)

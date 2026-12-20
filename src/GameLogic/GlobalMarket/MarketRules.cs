@@ -5,6 +5,7 @@
 namespace MUnique.OpenMU.GameLogic.GlobalMarket;
 
 using System.Globalization;
+using System.Text;
 using MUnique.OpenMU.DataModel.Configuration.Items;
 using MUnique.OpenMU.GameLogic.Attributes;
 
@@ -185,6 +186,73 @@ public static class MarketRules
     /// <param name="item">The item.</param>
     /// <returns><c>true</c>, if the item can be listed.</returns>
     public static bool IsSellable(Item item)
+        => IsSellableCore(item);
+
+    /// <summary>
+    /// Gets the short item description of a market announcement, like players write it: "Exc Legendary Armor +13+S+L+16"
+    /// (excellent or ancient, name, level, skill, luck and the additional option's value, 4 per option level).
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <returns>The description.</returns>
+    public static string DescribeShort(Item item)
+    {
+        var text = new StringBuilder();
+        if (item.IsAncient())
+        {
+            text.Append("Anc ");
+        }
+        else if (item.IsExcellent())
+        {
+            text.Append("Exc ");
+        }
+
+        text.Append(item.Definition?.Name.ValueInNeutralLanguage ?? "?");
+        if (item.Level > 0)
+        {
+            text.Append(CultureInfo.InvariantCulture, $" +{item.Level}");
+        }
+
+        var separator = item.Level > 0 ? string.Empty : " ";
+        if (item.HasSkill)
+        {
+            text.Append(separator).Append("+S");
+            separator = string.Empty;
+        }
+
+        if (item.ItemOptions.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.Luck))
+        {
+            text.Append(separator).Append("+L");
+            separator = string.Empty;
+        }
+
+        var optionLevel = item.ItemOptions.Where(o => o.ItemOption?.OptionType == ItemOptionTypes.Option).Select(o => o.Level).DefaultIfEmpty(0).Max();
+        if (optionLevel > 0)
+        {
+            text.Append(separator).Append(CultureInfo.InvariantCulture, $"+{optionLevel * 4}");
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// Gets the /post text which announces a new listing, in the seller's language (Spanish or English).
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <param name="price">The price.</param>
+    /// <param name="priceItemName">The name of the price item; <c>null</c> for zen.</param>
+    /// <param name="culture">The seller's language.</param>
+    /// <returns>The text, without "/post".</returns>
+    public static string GetAnnouncement(Item item, int price, string? priceItemName, CultureInfo culture)
+    {
+        var spanish = culture.TwoLetterISOLanguageName == "es";
+        var amount = price.ToString("N0", spanish ? CultureInfo.GetCultureInfo("es-AR") : CultureInfo.InvariantCulture);
+        var priceText = priceItemName is null ? $"{amount} zen" : $"{amount} {priceItemName}";
+        return spanish
+            ? $"{DescribeShort(item)} agregado al Mercado Global ({priceText}). Tecla Y"
+            : $"{DescribeShort(item)} added to the Global Market ({priceText}). Key Y";
+    }
+
+    private static bool IsSellableCore(Item item)
     {
         return item.Definition is { IsTradable: true, IsPersonalStoreSellable: true }
                && !item.ItemOptions.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.HarmonyOption);

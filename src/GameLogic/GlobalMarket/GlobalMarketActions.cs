@@ -4,6 +4,8 @@
 
 namespace MUnique.OpenMU.GameLogic.GlobalMarket;
 
+using MUnique.OpenMU.GameLogic.PlugIns.ChatCommands;
+
 using MUnique.OpenMU.DataModel.Configuration.Items;
 using MUnique.OpenMU.GameLogic.PlayerShopCurrencies;
 using MUnique.OpenMU.GameLogic.Views.GlobalMarket;
@@ -20,6 +22,8 @@ using MUnique.OpenMU.Persistence;
 /// </remarks>
 public class GlobalMarketActions
 {
+    private const string PostCommand = "/post";
+
     /// <summary>
     /// Opens the market window. Players at the clerk can also list and collect items.
     /// </summary>
@@ -94,14 +98,23 @@ public class GlobalMarketActions
     /// <param name="price">The price.</param>
     /// <param name="priceItem">The group and number of the price item; <c>null</c> for zen.</param>
     /// <param name="itemData">The item as the client receives it, see <see cref="MarketListing.ItemData"/>.</param>
+    /// <param name="announce">If set to <c>true</c>, the seller announces the listing with the /post chat command
+    /// (MU Volta: paid and limited like any /post).</param>
     /// <returns>The result.</returns>
-    public async ValueTask<MarketResult> ListItemAsync(Player player, byte inventorySlot, int price, (byte Group, short Number)? priceItem, byte[] itemData)
+    public async ValueTask<MarketResult> ListItemAsync(Player player, byte inventorySlot, int price, (byte Group, short Number)? priceItem, byte[] itemData, bool announce = false)
     {
+        var announcement = announce && player.Inventory?.GetItem(inventorySlot) is { } item
+            ? MarketRules.GetAnnouncement(item, price, priceItem is { } p ? FindDefinition(player.GameContext, p.Group, p.Number)?.Name.ValueInNeutralLanguage : null, player.Culture)
+            : null;
         var result = await this.TryListItemAsync(player, inventorySlot, price, priceItem, itemData).ConfigureAwait(false);
         await ShowResultAsync(player, result).ConfigureAwait(false);
         if (result == MarketResult.Success)
         {
             await this.ShowOwnListingsAsync(player).ConfigureAwait(false);
+            if (announcement is not null)
+            {
+                await AnnounceAsync(player, announcement).ConfigureAwait(false);
+            }
         }
 
         return result;
@@ -242,6 +255,23 @@ public class GlobalMarketActions
     {
         return (player.PlayerState.CurrentState.AllowsPersonalStoreTransactions() || IsAtClerk(player, configuration))
                && player.ShopStorage?.StoreOpen is not true;
+    }
+
+    private static async ValueTask AnnounceAsync(Player player, string announcement)
+    {
+        try
+        {
+            // The configured /post command (MU Volta's costs zen and limits bursts) decides, like a typed /post.
+            if (player.GameContext.PlugInManager.GetStrategy<IChatCommandPlugIn>(PostCommand) is { } post
+                && player.SelectedCharacter?.CharacterStatus >= post.MinCharacterStatusRequirement)
+            {
+                await post.HandleCommandAsync(player, $"{PostCommand} {announcement}").ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            player.Logger.LogError(ex, "Global market: the announcement of a listing failed.");
+        }
     }
 
     private static ValueTask ShowResultAsync(Player player, MarketResult result)

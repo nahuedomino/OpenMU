@@ -76,7 +76,9 @@ public class GlobalMarketPacketsTests
             ItemData = [1, 2, 3, 4, 5],
         };
 
-        var packet = GlobalMarketPackets.WritePage([listing], 2, 41, now);
+        var viewer = Guid.NewGuid();
+        listing.SellerAccountId = viewer;
+        var packet = GlobalMarketPackets.WritePage([listing], 2, 41, now, viewer);
 
         Assert.That(packet[0], Is.EqualTo(0xC2));
         Assert.That(BinaryPrimitives.ReadUInt16BigEndian(packet.AsSpan(1)), Is.EqualTo(packet.Length));
@@ -93,8 +95,10 @@ public class GlobalMarketPacketsTests
         Assert.That(BinaryPrimitives.ReadUInt32LittleEndian(row[23..]), Is.EqualTo(90));
         Assert.That(System.Text.Encoding.ASCII.GetString(row.Slice(27, 10)).TrimEnd('\0'), Is.EqualTo("Seller"));
         Assert.That(row[37], Is.EqualTo(5));
-        Assert.That(row[38..].ToArray(), Is.EqualTo(new byte[] { 1, 2, 3, 4, 5 }));
-        Assert.That(packet.Length, Is.EqualTo(12 + 38 + 5));
+        Assert.That(row[38..43].ToArray(), Is.EqualTo(new byte[] { 1, 2, 3, 4, 5 }));
+        Assert.That(packet.Length, Is.EqualTo(12 + 38 + 5 + 1));
+        Assert.That(packet[^1], Is.EqualTo(1), "own listing");
+        Assert.That(GlobalMarketPackets.WritePage([listing], 2, 41, now, Guid.NewGuid())[^1], Is.EqualTo(0), "another account's listing");
     }
 
     /// <summary>

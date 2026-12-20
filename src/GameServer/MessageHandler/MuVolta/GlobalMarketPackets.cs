@@ -33,7 +33,8 @@ public static class GlobalMarketPackets
     /// <summary>Searches: page (2), sort (1), group mask (2), class (1, 0xFF = any), min required level (2), max required level (2, 0 = none), min item level (1), flags (1), currency (1: 0 any, 1 zen, 2 items), name length (1), name (ASCII).</summary>
     public const byte RequestBrowse = 0x02;
 
-    /// <summary>Lists an item: inventory slot (1), price (4), price item group (1, 0xFF = zen), price item number (2).</summary>
+    /// <summary>Lists an item: inventory slot (1), price (4), price item group (1, 0xFF = zen), price item number (2),
+    /// optional flags (1; 0x01 = announce it with /post).</summary>
     public const byte RequestList = 0x03;
 
     /// <summary>Buys a listing: listing id (16), price (4).</summary>
@@ -211,13 +212,20 @@ public static class GlobalMarketPackets
     /// <param name="page">The page.</param>
     /// <param name="totalCount">The total count.</param>
     /// <param name="now">The current time (UTC).</param>
+    /// <param name="viewerAccountId">The account of the player who sees the page: after the rows, one byte per row tells
+    /// whether it's a listing of this account (1), which the player can't buy.</param>
     /// <returns>The packet.</returns>
-    public static byte[] WritePage(IReadOnlyList<MarketListing> listings, int page, int totalCount, DateTime now)
+    public static byte[] WritePage(IReadOnlyList<MarketListing> listings, int page, int totalCount, DateTime now, Guid? viewerAccountId = null)
     {
         var body = new List<byte>();
         AddUInt16(body, (ushort)Math.Clamp(page, 0, ushort.MaxValue));
         AddInt32(body, totalCount);
         AddRows(body, listings, now);
+        foreach (var listing in listings.Take(byte.MaxValue))
+        {
+            body.Add((byte)(viewerAccountId is { } viewer && listing.SellerAccountId == viewer ? 1 : 0));
+        }
+
         return Finish(ResponsePage, body);
     }
 

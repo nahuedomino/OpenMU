@@ -24,6 +24,8 @@ public class GlobalMarketRequestHandlerPlugIn : IPacketHandlerPlugIn
 
     private static readonly ConditionalWeakTable<Player, StrongBox<DateTime>> LastRequests = new();
 
+    private const byte ListFlagAnnounce = 0x01;
+
     private readonly GlobalMarketActions _actions = new();
 
     /// <inheritdoc />
@@ -131,6 +133,6 @@ public class GlobalMarketRequestHandlerPlugIn : IPacketHandlerPlugIn
             itemData = buffer[..length];
         }
 
-        await this._actions.ListItemAsync(player, slot, price, priceItem, itemData).ConfigureAwait(false);
+        await this._actions.ListItemAsync(player, slot, price, priceItem, itemData, announce: payload.Length >= 9 && (payload.Span[8] & ListFlagAnnounce) != 0).ConfigureAwait(false);
     }
 }

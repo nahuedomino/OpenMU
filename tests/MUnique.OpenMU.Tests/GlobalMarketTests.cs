@@ -379,6 +379,23 @@ public class GlobalMarketTests
         return player;
     }
 
+    /// <summary>
+    /// The /post text of an announced listing, like players write items.
+    /// </summary>
+    [Test]
+    public void AnnouncementText()
+    {
+        var item = new Persistence.BasicModel.Item { Definition = this._sword, Level = 13, HasSkill = true };
+        Assert.That(MarketRules.DescribeShort(item), Is.EqualTo("Kris +13+S"));
+        Assert.That(
+            MarketRules.GetAnnouncement(item, 1_000, "Jewel of Bless", System.Globalization.CultureInfo.GetCultureInfo("en")),
+            Is.EqualTo("Kris +13+S added to the Global Market (1,000 Jewel of Bless). Key Y"));
+        Assert.That(
+            MarketRules.GetAnnouncement(item, 1_500_000, null, System.Globalization.CultureInfo.GetCultureInfo("es")),
+            Is.EqualTo("Kris +13+S agregado al Mercado Global (1.500.000 zen). Tecla Y"));
+        Assert.That(MarketRules.DescribeShort(new Persistence.BasicModel.Item { Definition = this._sword }), Is.EqualTo("Kris"));
+    }
+
     private async ValueTask<byte> AddItemAsync(Player player, ItemDefinition definition)
     {
         var item = player.PersistenceContext.CreateNew<Item>();
