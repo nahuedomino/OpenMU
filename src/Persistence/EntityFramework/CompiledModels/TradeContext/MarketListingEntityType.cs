@@ -22,7 +22,7 @@ namespace MUnique.OpenMU.Persistence.EntityFramework.CompiledModels.ForTradeCont
                 "MUnique.OpenMU.Persistence.EntityFramework.Model.MarketListing",
                 typeof(MUnique.OpenMU.Persistence.EntityFramework.Model.MarketListing),
                 baseEntityType,
-                propertyCount: 26,
+                propertyCount: 29,
                 foreignKeyCount: 1,
                 unnamedIndexCount: 4,
                 keyCount: 1);
@@ -205,6 +205,30 @@ namespace MUnique.OpenMU.Persistence.EntityFramework.CompiledModels.ForTradeCont
                 fieldInfo: typeof(MUnique.OpenMU.DataModel.Entities.MarketListing).GetField("<RequiredLevel>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
                 sentinel: 0);
             requiredLevel.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+            var secondPrice = runtimeEntityType.AddProperty(
+                "SecondPrice",
+                typeof(int),
+                propertyInfo: typeof(MUnique.OpenMU.DataModel.Entities.MarketListing).GetProperty("SecondPrice", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(MUnique.OpenMU.DataModel.Entities.MarketListing).GetField("<SecondPrice>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                sentinel: 0);
+            secondPrice.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+            var secondPriceItemGroup = runtimeEntityType.AddProperty(
+                "SecondPriceItemGroup",
+                typeof(byte?),
+                propertyInfo: typeof(MUnique.OpenMU.DataModel.Entities.MarketListing).GetProperty("SecondPriceItemGroup", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(MUnique.OpenMU.DataModel.Entities.MarketListing).GetField("<SecondPriceItemGroup>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                nullable: true);
+            secondPriceItemGroup.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+            var secondPriceItemNumber = runtimeEntityType.AddProperty(
+                "SecondPriceItemNumber",
+                typeof(short?),
+                propertyInfo: typeof(MUnique.OpenMU.DataModel.Entities.MarketListing).GetProperty("SecondPriceItemNumber", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(MUnique.OpenMU.DataModel.Entities.MarketListing).GetField("<SecondPriceItemNumber>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                nullable: true);
+            secondPriceItemNumber.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
             var sellerAccountId = runtimeEntityType.AddProperty(
                 "SellerAccountId",

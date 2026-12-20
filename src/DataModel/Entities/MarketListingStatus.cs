@@ -15,7 +15,8 @@ public enum MarketListingStatus
     Active,
 
     /// <summary>
-    /// The item was bought; the item is in the inventory of the buyer.
+    /// The item was bought and is in the inventory of the buyer: collected by the buyer, or bought before
+    /// bought items waited in the collection box (see <see cref="Bought"/>).
     /// </summary>
     Sold,
 
@@ -33,4 +34,9 @@ public enum MarketListingStatus
     /// The item of a cancelled or expired listing was collected by the seller.
     /// </summary>
     Collected,
+
+    /// <summary>
+    /// The item was bought; it waits in the collection box of the buyer, who collects it at the clerk. Then it's <see cref="Sold"/>.
+    /// </summary>
+    Bought,
 }

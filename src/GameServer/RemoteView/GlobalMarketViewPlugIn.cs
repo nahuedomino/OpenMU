@@ -51,8 +51,8 @@ public class GlobalMarketViewPlugIn : IGlobalMarketViewPlugIn
         => this.SendAsync(GlobalMarketPackets.WriteResult(result));
 
     /// <inheritdoc />
-    public ValueTask ShowSoldAsync(MarketListing listing, int payout)
-        => this.SendAsync(GlobalMarketPackets.WriteSold(listing, payout));
+    public ValueTask ShowSoldAsync(MarketListing listing, int payout, int secondPayout)
+        => this.SendAsync(GlobalMarketPackets.WriteSold(listing, payout, secondPayout));
 
     private async ValueTask SendAsync(byte[] packet)
     {

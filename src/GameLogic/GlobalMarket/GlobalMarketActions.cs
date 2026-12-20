@@ -18,7 +18,8 @@ using MUnique.OpenMU.Persistence;
 /// <remarks>
 /// Each change runs on the persistence context of the acting player and is saved with one call, so the zen, the items and
 /// the market rows of a change are saved together or not at all. A player never changes the inventory, vault or zen of
-/// another player: the seller gets a <see cref="MarketCredit"/>, which only the seller changes when collecting it.
+/// another player: the seller gets a <see cref="MarketCredit"/> per part of the price, which only the seller changes when
+/// collecting it, and the bought item waits in the listing (<see cref="MarketListingStatus.Bought"/>) until the buyer collects it.
 /// </remarks>
 public class GlobalMarketActions
 {
@@ -99,14 +100,17 @@ public class GlobalMarketActions
     /// <param name="priceItem">The group and number of the price item; <c>null</c> for zen.</param>
     /// <param name="itemData">The item as the client receives it, see <see cref="MarketListing.ItemData"/>.</param>
     /// <param name="announce">If set to <c>true</c>, the seller announces the listing with the /post chat command
-    /// (MU Volta: paid and limited like any /post).</param>
+    /// (MU Volta: limited like any /post).</param>
+    /// <param name="secondPrice">The second part of the price; 0 if the price has one part.</param>
+    /// <param name="secondPriceItem">The group and number of the price item of the second part; <c>null</c> for zen.</param>
     /// <returns>The result.</returns>
-    public async ValueTask<MarketResult> ListItemAsync(Player player, byte inventorySlot, int price, (byte Group, short Number)? priceItem, byte[] itemData, bool announce = false)
+    public async ValueTask<MarketResult> ListItemAsync(Player player, byte inventorySlot, int price, (byte Group, short Number)? priceItem, byte[] itemData, bool announce = false, int secondPrice = 0, (byte Group, short Number)? secondPriceItem = null)
     {
+        (price, priceItem, secondPrice, secondPriceItem) = MarketRules.NormalizePrice(price, priceItem, secondPrice, secondPriceItem);
         var announcement = announce && player.Inventory?.GetItem(inventorySlot) is { } item
-            ? MarketRules.GetAnnouncement(item, price, priceItem is { } p ? FindDefinition(player.GameContext, p.Group, p.Number)?.Name.ValueInNeutralLanguage : null, player.Culture)
+            ? MarketRules.GetAnnouncement(item, MarketRules.FormatPrice(price, GetName(player.GameContext, priceItem), secondPrice, GetName(player.GameContext, secondPriceItem), player.Culture), player.Culture)
             : null;
-        var result = await this.TryListItemAsync(player, inventorySlot, price, priceItem, itemData).ConfigureAwait(false);
+        var result = await this.TryListItemAsync(player, inventorySlot, price, priceItem, secondPrice, secondPriceItem, itemData).ConfigureAwait(false);
         await ShowResultAsync(player, result).ConfigureAwait(false);
         if (result == MarketResult.Success)
         {
@@ -126,10 +130,11 @@ public class GlobalMarketActions
     /// <param name="player">The buyer.</param>
     /// <param name="listingId">The listing identifier.</param>
     /// <param name="expectedPrice">The price which the client showed.</param>
-    /// <returns>The result.</returns>
-    public async ValueTask<MarketResult> BuyAsync(Player player, Guid listingId, int expectedPrice)
+    /// <param name="expectedSecondPrice">The second part of the price which the client showed; 0 for none.</param>
+    /// <returns>The result. The item waits in the collection box of the buyer.</returns>
+    public async ValueTask<MarketResult> BuyAsync(Player player, Guid listingId, int expectedPrice, int expectedSecondPrice = 0)
     {
-        var result = await this.TryBuyAsync(player, listingId, expectedPrice).ConfigureAwait(false);
+        var result = await this.TryBuyAsync(player, listingId, expectedPrice, expectedSecondPrice).ConfigureAwait(false);
         await ShowResultAsync(player, result).ConfigureAwait(false);
         return result;
     }
@@ -262,19 +267,22 @@ public class GlobalMarketActions
     /// message in its language (and the market window its update). Sellers who aren't online get
     /// <see cref="MarketRules.GetUncollectedSalesMessage"/> when they enter the game.
     /// </summary>
-    private static async ValueTask NotifySellerAsync(IGameContext gameContext, MarketListing listing, int payout)
+    private static async ValueTask NotifySellerAsync(IGameContext gameContext, MarketListing listing, int payout, int secondPayout)
     {
         try
         {
-            var priceItemName = listing.PriceItemGroup is { } group
-                ? FindDefinition(gameContext, group, listing.PriceItemNumber ?? 0)?.Name.ValueInNeutralLanguage
-                : null;
+            var priceItemName = GetName(gameContext, GetPriceItem(listing));
+            var secondPriceItemName = GetName(gameContext, GetSecondPriceItem(listing));
             var players = await gameContext.GetPlayersAsync().ConfigureAwait(false);
             foreach (var seller in players.Where(p => p.Account is { } a && a.GetId() == listing.SellerAccountId && p.SelectedCharacter is not null && p.CurrentMap is not null))
             {
-                var message = MarketRules.GetSoldMessage(listing.ItemName, listing.Price, payout, priceItemName, seller.Culture);
+                var message = MarketRules.GetSoldMessage(
+                    listing.ItemName,
+                    MarketRules.FormatPrice(listing.Price, priceItemName, listing.SecondPrice, secondPriceItemName, seller.Culture),
+                    MarketRules.FormatPrice(payout, priceItemName, secondPayout, secondPriceItemName, seller.Culture),
+                    seller.Culture);
                 await seller.ShowBlueMessageAsync(message).ConfigureAwait(false);
-                await seller.InvokeViewPlugInAsync<IGlobalMarketViewPlugIn>(p => p.ShowSoldAsync(listing, payout)).ConfigureAwait(false);
+                await seller.InvokeViewPlugInAsync<IGlobalMarketViewPlugIn>(p => p.ShowSoldAsync(listing, payout, secondPayout)).ConfigureAwait(false);
             }
         }
         catch (Exception ex)
@@ -328,7 +336,8 @@ public class GlobalMarketActions
     {
         var cancelled = await player.PersistenceContext.SearchMarketListingsAsync(new MarketListingQuery(MarketListingStatus.Cancelled, 0, 200) { SellerAccountId = accountId }).ConfigureAwait(false);
         var expired = await player.PersistenceContext.SearchMarketListingsAsync(new MarketListingQuery(MarketListingStatus.Expired, 0, 200) { SellerAccountId = accountId }).ConfigureAwait(false);
-        return cancelled.Concat(expired).OrderBy(l => l.ClosedAt).ToList();
+        var bought = await player.PersistenceContext.SearchMarketListingsAsync(new MarketListingQuery(MarketListingStatus.Bought, 0, 200) { BuyerAccountId = accountId }).ConfigureAwait(false);
+        return cancelled.Concat(expired).Concat(bought).OrderBy(l => l.ClosedAt).ToList();
     }
 
     private static ItemDefinition? FindDefinition(IGameContext gameContext, byte group, short number)
@@ -336,7 +345,32 @@ public class GlobalMarketActions
         return gameContext.Configuration.Items.FirstOrDefault(d => d.Group == group && d.Number == number);
     }
 
-    private async ValueTask<MarketResult> TryListItemAsync(Player player, byte inventorySlot, int price, (byte Group, short Number)? priceItem, byte[] itemData)
+    private static string? GetName(IGameContext gameContext, (byte Group, short Number)? priceItem)
+    {
+        return priceItem is { } p ? FindDefinition(gameContext, p.Group, p.Number)?.Name.ValueInNeutralLanguage : null;
+    }
+
+    private static (byte Group, short Number)? GetPriceItem(MarketListing listing)
+    {
+        return listing.PriceItemGroup is { } group ? (group, listing.PriceItemNumber ?? 0) : null;
+    }
+
+    private static (byte Group, short Number)? GetSecondPriceItem(MarketListing listing)
+    {
+        return listing.SecondPriceItemGroup is { } group ? (group, listing.SecondPriceItemNumber ?? 0) : null;
+    }
+
+    /// <summary>
+    /// Gets the parts of the price of a listing: one, or two for a price like 1 Jewel of Bless + 1 Jewel of Soul.
+    /// </summary>
+    private static IReadOnlyList<(int Amount, (byte Group, short Number)? Item)> GetPriceParts(MarketListing listing)
+    {
+        return listing.SecondPrice > 0
+            ? [(listing.Price, GetPriceItem(listing)), (listing.SecondPrice, GetSecondPriceItem(listing))]
+            : [(listing.Price, GetPriceItem(listing))];
+    }
+
+    private async ValueTask<MarketResult> TryListItemAsync(Player player, byte inventorySlot, int price, (byte Group, short Number)? priceItem, int secondPrice, (byte Group, short Number)? secondPriceItem, byte[] itemData)
     {
         if (GlobalMarketFeaturePlugIn.GetActiveConfiguration(player.GameContext) is not { } configuration)
         {
@@ -371,13 +405,14 @@ public class GlobalMarketActions
         }
 
         var maximumZen = player.GameContext.Configuration.MaximumInventoryMoney;
-        var priceCheck = MarketRules.CheckPrice(configuration, price, priceItem, maximumZen);
+        var priceCheck = MarketRules.CheckPrice(configuration, price, priceItem, secondPrice, secondPriceItem, maximumZen);
         if (priceCheck != MarketResult.Success)
         {
             return priceCheck;
         }
 
-        if (priceItem is { } currency && FindDefinition(player.GameContext, currency.Group, currency.Number) is null)
+        if ((priceItem is { } currency && FindDefinition(player.GameContext, currency.Group, currency.Number) is null)
+            || (secondPriceItem is { } secondCurrency && FindDefinition(player.GameContext, secondCurrency.Group, secondCurrency.Number) is null))
         {
             return MarketResult.CurrencyNotAllowed;
         }
@@ -389,7 +424,7 @@ public class GlobalMarketActions
             return MarketResult.TooManyListings;
         }
 
-        var fee = MarketRules.CalculateListingFee(configuration, price, priceItem is null);
+        var fee = MarketRules.CalculateListingFee(configuration, price, priceItem, secondPrice, secondPriceItem);
         if (player.Money < fee)
         {
             return MarketResult.NotEnoughZen;
@@ -407,6 +442,9 @@ public class GlobalMarketActions
             listing.Price = price;
             listing.PriceItemGroup = priceItem?.Group;
             listing.PriceItemNumber = priceItem?.Number;
+            listing.SecondPrice = secondPrice;
+            listing.SecondPriceItemGroup = secondPriceItem?.Group;
+            listing.SecondPriceItemNumber = secondPriceItem?.Number;
             listing.FeePaid = fee;
             listing.ListedAt = now;
             listing.ExpiresAt = now.AddHours(Math.Max(1, configuration.ListingDurationHours));
@@ -439,7 +477,7 @@ public class GlobalMarketActions
             return MarketResult.Failed;
         }
 
-        player.Logger.LogInformation("Global market: {player} listed {item} for {price} {currency} (listing {listing}, fee {fee}).", player, item, price, priceItem is { } c ? $"{c.Group}/{c.Number}" : "zen", listing.Id, fee);
+        player.Logger.LogInformation("Global market: {player} listed {item} for {price} {currency} + {secondPrice} {secondCurrency} (listing {listing}, fee {fee}).", player, item, price, priceItem is { } c ? $"{c.Group}/{c.Number}" : "zen", secondPrice, secondPriceItem is { } c2 ? $"{c2.Group}/{c2.Number}" : "zen", listing.Id, fee);
         await player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(inventorySlot)).ConfigureAwait(false);
         await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
         player.GameContext.PlugInManager.GetPlugInPoint<IGlobalMarketPlugIn>()?.ItemListed(player, listing, item);
@@ -447,14 +485,14 @@ public class GlobalMarketActions
         return MarketResult.Success;
     }
 
-    private async ValueTask<MarketResult> TryBuyAsync(Player player, Guid listingId, int expectedPrice)
+    private async ValueTask<MarketResult> TryBuyAsync(Player player, Guid listingId, int expectedPrice, int expectedSecondPrice)
     {
         if (GlobalMarketFeaturePlugIn.GetActiveConfiguration(player.GameContext) is not { } configuration)
         {
             return MarketResult.Disabled;
         }
 
-        if (!CanTrade(player, configuration) || player.Account is not { } account || player.SelectedCharacter is not { } character || player.Inventory is not { } inventory)
+        if (!CanTrade(player, configuration) || player.Account is not { } account || player.SelectedCharacter is not { } character || player.Inventory is null)
         {
             return MarketResult.Busy;
         }
@@ -474,20 +512,15 @@ public class GlobalMarketActions
                 return (MarketResult.ListingNotAvailable, (Purchase?)null);
             }
 
-            var check = this.CheckPurchase(player, account, listing, expectedPrice, DateTime.UtcNow);
+            var check = this.CheckPurchase(player, account, listing, expectedPrice, expectedSecondPrice, DateTime.UtcNow);
             if (check != MarketResult.Success)
             {
                 context.ForgetMarketEntities([listing]);
                 return (check, null);
             }
 
+            // The item stays in the storage of the listing until the buyer collects it at the clerk.
             var item = listing.Storage!.Items.First();
-            if (inventory.CheckInvSpace(item) is not { } freeSlot)
-            {
-                context.ForgetMarketEntities([listing]);
-                return (MarketResult.InventoryFull, null);
-            }
-
             var payment = await this.TryPayAsync(player, listing).ConfigureAwait(false);
             if (payment.Result != MarketResult.Success)
             {
@@ -497,21 +530,29 @@ public class GlobalMarketActions
 
             var now = DateTime.UtcNow;
             var payout = MarketRules.CalculatePayout(configuration, listing.Price);
-            listing.Storage.Items.Remove(item);
-            item.ItemSlot = freeSlot;
-            await inventory.AddItemAsync(freeSlot, item).ConfigureAwait(false);
-            listing.Status = MarketListingStatus.Sold;
+            var secondPayout = listing.SecondPrice > 0 ? MarketRules.CalculatePayout(configuration, listing.SecondPrice) : 0;
+            listing.Status = MarketListingStatus.Bought;
             listing.BuyerAccountId = account.GetId();
             listing.BuyerCharacterName = character.Name;
             listing.ClosedAt = now;
 
-            var credit = context.CreateNew<MarketCredit>();
-            credit.AccountId = listing.SellerAccountId;
-            credit.ListingId = listing.Id;
-            credit.Amount = payout;
-            credit.CurrencyItemGroup = listing.PriceItemGroup;
-            credit.CurrencyItemNumber = listing.PriceItemNumber;
-            credit.CreatedAt = now;
+            var credits = new List<MarketCredit>();
+            foreach (var (amount, currency) in new[] { (payout, GetPriceItem(listing)), (secondPayout, GetSecondPriceItem(listing)) })
+            {
+                if (amount <= 0)
+                {
+                    continue;
+                }
+
+                var credit = context.CreateNew<MarketCredit>();
+                credit.AccountId = listing.SellerAccountId;
+                credit.ListingId = listing.Id;
+                credit.Amount = amount;
+                credit.CurrencyItemGroup = currency?.Group;
+                credit.CurrencyItemNumber = currency?.Number;
+                credit.CreatedAt = now;
+                credits.Add(credit);
+            }
 
             // Not offered again, even if the save fails: then the changes are saved with the next save of the player.
             MarketListingLocks.Claim(listingId);
@@ -524,10 +565,10 @@ public class GlobalMarketActions
             if (saved)
             {
                 MarketListingLocks.Release(listingId);
-                context.ForgetMarketEntities([listing, credit]);
+                context.ForgetMarketEntities([listing, .. credits]);
             }
 
-            return (MarketResult.Success, new Purchase(listing, item, payment.PaymentItems, payout, saved));
+            return (MarketResult.Success, new Purchase(listing, item, payment.PaymentItems, payout, secondPayout, saved));
         }).ConfigureAwait(false);
 
         var (result, purchase) = outcome;
@@ -536,33 +577,35 @@ public class GlobalMarketActions
             return result;
         }
 
-        var (boughtListing, boughtItem, paymentItems, paidOut, isSaved) = purchase;
+        var (boughtListing, boughtItem, paymentItems, paidOut, secondPaidOut, isSaved) = purchase;
         player.Logger.Log(
             isSaved ? LogLevel.Information : LogLevel.Error,
-            "Global market: {player} bought {item} of {seller} for {price} {currency} (listing {listing}, seller gets {payout}); saved: {saved}.",
+            "Global market: {player} bought {item} of {seller} for {price} {currency} + {secondPrice} {secondCurrency} (listing {listing}, seller gets {payout} + {secondPayout}); saved: {saved}.",
             player,
             boughtItem,
             boughtListing.SellerCharacterName,
             boughtListing.Price,
             boughtListing.PriceItemGroup is { } g ? $"{g}/{boughtListing.PriceItemNumber}" : "zen",
+            boughtListing.SecondPrice,
+            boughtListing.SecondPriceItemGroup is { } g2 ? $"{g2}/{boughtListing.SecondPriceItemNumber}" : "zen",
             boughtListing.Id,
             paidOut,
+            secondPaidOut,
             isSaved);
         foreach (var (_, slot) in paymentItems)
         {
             await player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(slot)).ConfigureAwait(false);
         }
 
-        await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(boughtItem)).ConfigureAwait(false);
         await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
         player.GameContext.PlugInManager.GetPlugInPoint<IGlobalMarketPlugIn>()?.ItemBought(player, boughtListing, boughtItem, paymentItems.Select(p => p.Item).ToList(), paidOut);
 
-        await NotifySellerAsync(player.GameContext, boughtListing, paidOut).ConfigureAwait(false);
+        await NotifySellerAsync(player.GameContext, boughtListing, paidOut, secondPaidOut).ConfigureAwait(false);
 
         return MarketResult.Success;
     }
 
-    private MarketResult CheckPurchase(Player player, Account account, MarketListing listing, int expectedPrice, DateTime now)
+    private MarketResult CheckPurchase(Player player, Account account, MarketListing listing, int expectedPrice, int expectedSecondPrice, DateTime now)
     {
         if (listing.Status != MarketListingStatus.Active || listing.ExpiresAt <= now || listing.Storage?.Items.Count != 1)
         {
@@ -574,13 +617,12 @@ public class GlobalMarketActions
             return MarketResult.OwnListing;
         }
 
-        if (listing.Price != expectedPrice)
+        if (listing.Price != expectedPrice || listing.SecondPrice != expectedSecondPrice)
         {
             return MarketResult.PriceChanged;
         }
 
-        if (listing.PriceItemGroup is { } group
-            && (listing.PriceItemNumber is not { } number || FindDefinition(player.GameContext, group, number) is null))
+        if (GetPriceParts(listing).Any(part => part.Item is { } item && FindDefinition(player.GameContext, item.Group, item.Number) is null))
         {
             return MarketResult.CurrencyNotAllowed;
         }
@@ -590,25 +632,44 @@ public class GlobalMarketActions
 
     private async ValueTask<(MarketResult Result, IReadOnlyList<(Item Item, byte Slot)> PaymentItems)> TryPayAsync(Player player, MarketListing listing)
     {
-        if (listing.PriceItemGroup is not { } group || listing.PriceItemNumber is not { } number)
+        // Everything is checked before anything is taken, so a price of two parts is paid completely or not at all.
+        var parts = GetPriceParts(listing);
+        var zen = parts.Where(part => part.Item is null).Sum(part => (long)part.Amount);
+        if (player.Money < zen)
         {
-            return player.TryRemoveMoney(listing.Price) ? (MarketResult.Success, []) : (MarketResult.NotEnoughZen, []);
+            return (MarketResult.NotEnoughZen, []);
         }
 
-        var definition = FindDefinition(player.GameContext, group, number);
-        var rows = ItemShopCurrencyExchange.GetPaymentRows(player, definition);
-        if (rows.Sum(r => r.Pieces) < listing.Price)
+        var selectedItems = new List<Item>();
+        foreach (var (amount, currency) in parts)
         {
-            return (MarketResult.NotEnoughItems, []);
+            if (currency is not { } c)
+            {
+                continue;
+            }
+
+            var definition = FindDefinition(player.GameContext, c.Group, c.Number);
+            var rows = ItemShopCurrencyExchange.GetPaymentRows(player, definition);
+            if (rows.Sum(r => r.Pieces) < amount)
+            {
+                return (MarketResult.NotEnoughItems, []);
+            }
+
+            if (ItemShopCurrencyExchange.SelectRows(rows, amount) is not { } selected)
+            {
+                return (MarketResult.ExactAmountNotPayable, []);
+            }
+
+            selectedItems.AddRange(selected.Select(row => row.Item));
         }
 
-        if (ItemShopCurrencyExchange.SelectRows(rows, listing.Price) is not { } selected)
+        if (zen > 0 && !player.TryRemoveMoney((int)zen))
         {
-            return (MarketResult.ExactAmountNotPayable, []);
+            return (MarketResult.NotEnoughZen, []);
         }
 
         var paymentItems = new List<(Item Item, byte Slot)>();
-        foreach (var (paymentItem, _) in selected)
+        foreach (var paymentItem in selectedItems)
         {
             var slot = paymentItem.ItemSlot;
             await player.Inventory!.RemoveItemAsync(paymentItem).ConfigureAwait(false);
@@ -767,16 +828,19 @@ public class GlobalMarketActions
                 continue;
             }
 
-            if (listing.Status is not (MarketListingStatus.Cancelled or MarketListingStatus.Expired) || listing.SellerAccountId != account.GetId())
+            var isReturned = listing.Status is MarketListingStatus.Cancelled or MarketListingStatus.Expired && listing.SellerAccountId == account.GetId();
+            var isBought = listing.Status == MarketListingStatus.Bought && listing.BuyerAccountId == account.GetId();
+            if (!isReturned && !isBought)
             {
                 context.ForgetMarketEntities([listing]);
                 continue;
             }
 
+            var collectedStatus = isBought ? MarketListingStatus.Sold : MarketListingStatus.Collected;
             if (listing.Storage?.Items.FirstOrDefault() is not { } item)
             {
                 // Nothing in it; shouldn't happen.
-                listing.Status = MarketListingStatus.Collected;
+                listing.Status = collectedStatus;
                 collectedListings.Add(listing);
                 continue;
             }
@@ -791,7 +855,7 @@ public class GlobalMarketActions
             listing.Storage.Items.Remove(item);
             item.ItemSlot = slot;
             await inventory.AddItemAsync(slot, item).ConfigureAwait(false);
-            listing.Status = MarketListingStatus.Collected;
+            listing.Status = collectedStatus;
             collectedListings.Add(listing);
             newItems.Add(item);
         }
@@ -860,5 +924,5 @@ public class GlobalMarketActions
         return collected;
     }
 
-    private sealed record Purchase(MarketListing Listing, Item Item, IReadOnlyList<(Item Item, byte Slot)> PaymentItems, int Payout, bool IsSaved);
+    private sealed record Purchase(MarketListing Listing, Item Item, IReadOnlyList<(Item Item, byte Slot)> PaymentItems, int Payout, int SecondPayout, bool IsSaved);
 }

@@ -53,6 +53,22 @@ public class MarketListing
     public short? PriceItemNumber { get; set; }
 
     /// <summary>
+    /// Gets or sets the second part of the price, in zen or in pieces of the second price item; 0 when the price has one part.
+    /// The buyer pays both parts. A price item part comes first, a zen part second.
+    /// </summary>
+    public int SecondPrice { get; set; }
+
+    /// <summary>
+    /// Gets or sets the group of the item with which the second part is paid; <c>null</c> for zen.
+    /// </summary>
+    public byte? SecondPriceItemGroup { get; set; }
+
+    /// <summary>
+    /// Gets or sets the number of the item with which the second part is paid.
+    /// </summary>
+    public short? SecondPriceItemNumber { get; set; }
+
+    /// <summary>
     /// Gets or sets the zen which the seller paid to list the item.
     /// </summary>
     public int FeePaid { get; set; }

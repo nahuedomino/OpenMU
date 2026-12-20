@@ -96,9 +96,20 @@ public class GlobalMarketPacketsTests
         Assert.That(System.Text.Encoding.ASCII.GetString(row.Slice(27, 10)).TrimEnd('\0'), Is.EqualTo("Seller"));
         Assert.That(row[37], Is.EqualTo(5));
         Assert.That(row[38..43].ToArray(), Is.EqualTo(new byte[] { 1, 2, 3, 4, 5 }));
-        Assert.That(packet.Length, Is.EqualTo(12 + 38 + 5 + 1));
-        Assert.That(packet[^1], Is.EqualTo(1), "own listing");
-        Assert.That(GlobalMarketPackets.WritePage([listing], 2, 41, now, Guid.NewGuid())[^1], Is.EqualTo(0), "another account's listing");
+        Assert.That(packet.Length, Is.EqualTo(12 + 38 + 5 + 1 + 7));
+        Assert.That(packet[^8], Is.EqualTo(1), "own listing");
+        Assert.That(GlobalMarketPackets.WritePage([listing], 2, 41, now, Guid.NewGuid())[^8], Is.EqualTo(0), "another account's listing");
+        Assert.That(packet[^7..].ToArray(), Is.EqualTo(new byte[] { 0, 0, 0, 0, 0xFF, 0, 0 }), "no second part");
+
+        listing.SecondPrice = 5_000_000;
+        packet = GlobalMarketPackets.WritePage([listing], 2, 41, now, viewer);
+        Assert.That(BinaryPrimitives.ReadInt32LittleEndian(packet.AsSpan(packet.Length - 7)), Is.EqualTo(5_000_000));
+        Assert.That(packet[^3], Is.EqualTo(GlobalMarketPackets.Zen), "zen second part");
+
+        var sold = GlobalMarketPackets.WriteSold(listing, 22, 4_750_000);
+        Assert.That(sold.Length, Is.EqualTo(5 + 4 + 1 + 2 + 4 + 1 + 5 + 7 + 4));
+        Assert.That(BinaryPrimitives.ReadInt32LittleEndian(sold.AsSpan(sold.Length - 11)), Is.EqualTo(5_000_000));
+        Assert.That(BinaryPrimitives.ReadInt32LittleEndian(sold.AsSpan(sold.Length - 4)), Is.EqualTo(4_750_000));
     }
 
     /// <summary>

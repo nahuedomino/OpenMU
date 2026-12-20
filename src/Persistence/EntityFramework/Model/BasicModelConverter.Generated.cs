@@ -2578,6 +2578,9 @@ internal sealed class BasicModelConverter
         target.Price = source.Price;
         target.PriceItemGroup = source.PriceItemGroup;
         target.PriceItemNumber = source.PriceItemNumber;
+        target.SecondPrice = source.SecondPrice;
+        target.SecondPriceItemGroup = source.SecondPriceItemGroup;
+        target.SecondPriceItemNumber = source.SecondPriceItemNumber;
         target.FeePaid = source.FeePaid;
         target.ListedAt = source.ListedAt;
         target.ExpiresAt = source.ExpiresAt;

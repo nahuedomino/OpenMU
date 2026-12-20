@@ -90,6 +90,19 @@ public class GlobalMarketTests
         Assert.That(MarketRules.CheckPrice(configuration, 10, (14, 13), 2_000_000_000), Is.EqualTo(MarketResult.Success));
         Assert.That(MarketRules.CheckPrice(configuration, 10_001, (14, 13), 2_000_000_000), Is.EqualTo(MarketResult.InvalidPrice));
         Assert.That(MarketRules.CheckPrice(configuration, 10, (14, 15), 2_000_000_000), Is.EqualTo(MarketResult.CurrencyNotAllowed), "Jewel of Chaos is 12/15");
+
+        // Two parts: any two different currencies.
+        Assert.That(MarketRules.CheckPrice(configuration, 1, (14, 13), 1, (14, 14), 2_000_000_000), Is.EqualTo(MarketResult.Success), "1 Bless + 1 Soul");
+        Assert.That(MarketRules.CheckPrice(configuration, 1, (12, 15), 5_000_000, null, 2_000_000_000), Is.EqualTo(MarketResult.Success), "1 Chaos + zen");
+        Assert.That(MarketRules.CheckPrice(configuration, 1, (14, 13), 2, (14, 13), 2_000_000_000), Is.EqualTo(MarketResult.InvalidPrice), "the same jewel twice");
+        Assert.That(MarketRules.CheckPrice(configuration, 1_000, null, 2_000, null, 2_000_000_000), Is.EqualTo(MarketResult.InvalidPrice), "zen twice");
+        Assert.That(MarketRules.CheckPrice(configuration, 1, (14, 13), 1, (14, 15), 2_000_000_000), Is.EqualTo(MarketResult.CurrencyNotAllowed), "second part not allowed");
+        Assert.That(MarketRules.CheckPrice(configuration, 1, (14, 13), 0, (14, 13), 2_000_000_000), Is.EqualTo(MarketResult.Success), "no second part");
+        Assert.That(MarketRules.NormalizePrice(5_000_000, null, 3, (14, 13)), Is.EqualTo((3, ((byte, short)?)(14, 13), 5_000_000, ((byte, short)?)null)), "jewel first, zen second");
+        Assert.That(MarketRules.NormalizePrice(3, (14, 13), 0, (14, 14)), Is.EqualTo((3, ((byte, short)?)(14, 13), 0, ((byte, short)?)null)));
+        Assert.That(MarketRules.CalculateListingFee(configuration, 3, (14, 13), 5_000_000, null), Is.EqualTo(50_000), "1 % of the zen part");
+        Assert.That(MarketRules.CalculateListingFee(configuration, 3, (14, 13), 1, (14, 14)), Is.EqualTo(10_000), "no zen part: the minimum");
+        Assert.That(MarketRules.FormatPrice(1, "Jewel of Chaos", 5_000_000, null, System.Globalization.CultureInfo.GetCultureInfo("es")), Is.EqualTo("1 Jewel of Chaos + 5.000.000 zen"));
     }
 
     /// <summary>
@@ -175,9 +188,19 @@ public class GlobalMarketTests
         Mock.Get(seller.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
             .Verify(p => p.ShowMessageAsync("Global Market: you sold 1 item. Collect the payment from Julia, the market clerk.", MessageType.BlueNormal), Times.Once);
         Assert.That(buyer.Money, Is.EqualTo(1_000_000));
-        Assert.That(buyer.Inventory!.Items, Does.Contain(sword));
+        Assert.That(buyer.Inventory!.Items, Does.Not.Contain(sword), "the item waits in the collection box of the buyer");
         Assert.That(await this.SearchActiveAsync(buyer).ConfigureAwait(false), Is.Empty);
         Assert.That(await this._actions.BuyAsync(buyer, listing.Id, 2_000_000).ConfigureAwait(false), Is.EqualTo(MarketResult.ListingNotAvailable));
+        await new GlobalMarketSalesNoticePlugIn().NotifyAsync(buyer, buyer.Account!.GetId()).ConfigureAwait(false);
+        Mock.Get(buyer.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Verify(p => p.ShowMessageAsync("Global Market: 1 bought item waits for you at Julia, the market clerk.", MessageType.BlueNormal), Times.Once);
+
+        var notAtClerk = await this.CreatePlayerAsync("Away", 0, atClerk: false).ConfigureAwait(false);
+        Assert.That(await this._actions.CollectAsync(notAtClerk).ConfigureAwait(false), Is.EqualTo(MarketResult.NotAtClerk));
+        Assert.That(await this._actions.CollectAsync(buyer).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+        Assert.That(buyer.Inventory.Items, Does.Contain(sword));
+        Assert.That(await this._actions.CollectAsync(buyer).ConfigureAwait(false), Is.EqualTo(MarketResult.NothingToCollect));
+        Assert.That(await buyer.PersistenceContext.CountMarketListingsAsync(new MarketListingQuery(MarketListingStatus.Sold) { BuyerAccountId = buyer.Account!.GetId() }).ConfigureAwait(false), Is.EqualTo(1));
 
         Assert.That(await this._actions.CollectAsync(seller).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
         Assert.That(seller.Money, Is.EqualTo(980_000 + 1_900_000));
@@ -224,6 +247,8 @@ public class GlobalMarketTests
         var listing = (await this.SearchActiveAsync(buyer).ConfigureAwait(false)).Single();
         Assert.That(await this._actions.BuyAsync(buyer, listing.Id, 23).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
         Assert.That(buyer.Inventory!.Items.Count(i => i.Definition == this._bless), Is.EqualTo(2));
+        Assert.That(buyer.Inventory.Items.Count(i => i.Definition == this._sword), Is.EqualTo(0));
+        Assert.That(await this._actions.CollectAsync(buyer).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
         Assert.That(buyer.Inventory.Items.Count(i => i.Definition == this._sword), Is.EqualTo(1));
 
         // 23 - 5 % (1.15, rounded down to 1) = 22 = one bundle of 20 and 2 singles.
@@ -254,7 +279,56 @@ public class GlobalMarketTests
         Assert.That(results.Count(r => r == MarketResult.Success), Is.EqualTo(1));
         Assert.That(results.Count(r => r == MarketResult.ListingNotAvailable), Is.EqualTo(3));
         Assert.That(buyers.Sum(b => (long)b.Money), Is.EqualTo((4 * 5_000_000L) - 2_000_000));
+        Assert.That(buyers.Sum(b => b.Inventory!.Items.Count()), Is.EqualTo(0), "the item waits in a collection box");
+        var collected = new List<MarketResult>();
+        foreach (var b in buyers)
+        {
+            collected.Add(await this._actions.CollectAsync(b).ConfigureAwait(false));
+        }
+
+        Assert.That(collected.Count(r => r == MarketResult.Success), Is.EqualTo(1));
         Assert.That(buyers.Sum(b => b.Inventory!.Items.Count()), Is.EqualTo(1));
+    }
+
+    /// <summary>
+    /// A price of two parts: the buyer pays both, or nothing; the seller collects both payouts.
+    /// </summary>
+    [Test]
+    public async Task TwoCurrencyPriceAsync()
+    {
+        var seller = await this.CreatePlayerAsync("Seller", 1_000_000).ConfigureAwait(false);
+        var buyer = await this.CreatePlayerAsync("Buyer", 4_000_000).ConfigureAwait(false);
+        var slot = await this.AddItemAsync(seller, this._sword).ConfigureAwait(false);
+        for (var i = 0; i < 5; i++)
+        {
+            await this.AddItemAsync(buyer, this._bless).ConfigureAwait(false);
+        }
+
+        // Zen first and the jewel second is stored as the jewel first and zen second.
+        Assert.That(await this._actions.ListItemAsync(seller, slot, 5_000_000, null, [], secondPrice: 3, secondPriceItem: (14, 13)).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+        Assert.That(seller.Money, Is.EqualTo(1_000_000 - 50_000), "1 % of the zen part");
+        var listing = (await this.SearchActiveAsync(buyer).ConfigureAwait(false)).Single();
+        Assert.That((listing.Price, listing.PriceItemGroup, listing.SecondPrice, listing.SecondPriceItemGroup), Is.EqualTo((3, (byte?)14, 5_000_000, (byte?)null)));
+        Assert.That(await this.SearchActiveAsync(buyer, onlyZen: false).ConfigureAwait(false), Has.Count.EqualTo(1), "found with the jewel prices");
+        Assert.That(await this.SearchActiveAsync(buyer, onlyZen: true).ConfigureAwait(false), Is.Empty, "not a zen-only price");
+
+        Assert.That(await this._actions.BuyAsync(buyer, listing.Id, 3).ConfigureAwait(false), Is.EqualTo(MarketResult.PriceChanged), "the client must show both parts");
+        Assert.That(await this._actions.BuyAsync(buyer, listing.Id, 3, 5_000_000).ConfigureAwait(false), Is.EqualTo(MarketResult.NotEnoughZen));
+        Assert.That(buyer.Inventory!.Items.Count(i => i.Definition == this._bless), Is.EqualTo(5), "no jewel taken when the zen is missing");
+        Assert.That(buyer.Money, Is.EqualTo(4_000_000));
+
+        buyer.Money = 6_000_000;
+        Assert.That(await this._actions.BuyAsync(buyer, listing.Id, 3, 5_000_000).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+        Assert.That(buyer.Inventory.Items.Count(i => i.Definition == this._bless), Is.EqualTo(2));
+        Assert.That(buyer.Money, Is.EqualTo(1_000_000));
+        Mock.Get(seller.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Verify(p => p.ShowMessageAsync("Global Market: your Kris was sold for 3 Jewel of Bless + 5,000,000 zen. Collect 3 Jewel of Bless + 4,750,000 zen from Julia, the market clerk.", MessageType.BlueNormal), Times.Once);
+
+        Assert.That(await this._actions.CollectAsync(seller).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+        Assert.That(seller.Money, Is.EqualTo(950_000 + 4_750_000));
+        Assert.That(seller.Inventory!.Items.Count(i => i.Definition == this._bless), Is.EqualTo(3));
+        Assert.That(await this._actions.CollectAsync(buyer).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+        Assert.That(buyer.Inventory.Items.Count(i => i.Definition == this._sword), Is.EqualTo(1));
     }
 
     /// <summary>
@@ -368,9 +442,9 @@ public class GlobalMarketTests
         };
     }
 
-    private async ValueTask<IReadOnlyList<MarketListing>> SearchActiveAsync(Player player)
+    private async ValueTask<IReadOnlyList<MarketListing>> SearchActiveAsync(Player player, bool? onlyZen = null)
     {
-        return await player.PersistenceContext.SearchMarketListingsAsync(new MarketListingQuery(MarketListingStatus.Active)).ConfigureAwait(false);
+        return await player.PersistenceContext.SearchMarketListingsAsync(new MarketListingQuery(MarketListingStatus.Active) { OnlyZenPrices = onlyZen }).ConfigureAwait(false);
     }
 
     private async ValueTask<Player> CreatePlayerAsync(string name, int money, bool atClerk = true)

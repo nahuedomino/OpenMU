@@ -3558,6 +3558,15 @@ namespace MUnique.OpenMU.Persistence.EntityFramework.Migrations
                     b.Property<int>("RequiredLevel")
                         .HasColumnType("integer");
 
+                    b.Property<int>("SecondPrice")
+                        .HasColumnType("integer");
+
+                    b.Property<byte?>("SecondPriceItemGroup")
+                        .HasColumnType("smallint");
+
+                    b.Property<short?>("SecondPriceItemNumber")
+                        .HasColumnType("smallint");
+
                     b.Property<Guid>("SellerAccountId")
                         .HasColumnType("uuid");
 

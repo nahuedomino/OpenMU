@@ -39,7 +39,7 @@ public class GlobalMarketSalesNoticePlugIn : IPlayerStateChangedPlugIn
     }
 
     /// <summary>
-    /// Shows the message, if sales wait to be collected.
+    /// Shows the messages, if sales or bought items wait to be collected.
     /// </summary>
     /// <param name="player">The player.</param>
     /// <param name="accountId">The account identifier.</param>
@@ -64,6 +64,13 @@ public class GlobalMarketSalesNoticePlugIn : IPlayerStateChangedPlugIn
             if (sales > 0)
             {
                 await player.ShowBlueMessageAsync(MarketRules.GetUncollectedSalesMessage(sales, player.Culture)).ConfigureAwait(false);
+            }
+
+            var bought = await player.PersistenceContext.CountMarketListingsAsync(
+                new MarketListingQuery(MarketListingStatus.Bought) { BuyerAccountId = accountId }).ConfigureAwait(false);
+            if (bought > 0)
+            {
+                await player.ShowBlueMessageAsync(MarketRules.GetWaitingPurchasesMessage(bought, player.Culture)).ConfigureAwait(false);
             }
         }
         catch (Exception ex)

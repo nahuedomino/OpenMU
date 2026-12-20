@@ -18,6 +18,8 @@ using MUnique.OpenMU.Persistence;
 /// Server to client: C2 FA (the MU Volta code), sub codes <see cref="ResponseOpen"/> to <see cref="ResponseSold"/>.
 /// A listing row: id (16), price (4), price item group (1, 0xFF = zen), price item number (2), minutes left (4),
 /// seller name (10, zero padded), item length (1), item (as the client receives items).
+/// A price has up to two parts: the second part of each row (price 4, group 1, number 2; price 0 = none) follows the
+/// rows of a page or of the own listings, see <see cref="AddSecondPrices"/>.
 /// </remarks>
 public static class GlobalMarketPackets
 {
@@ -34,10 +36,12 @@ public static class GlobalMarketPackets
     public const byte RequestBrowse = 0x02;
 
     /// <summary>Lists an item: inventory slot (1), price (4), price item group (1, 0xFF = zen), price item number (2),
-    /// optional flags (1; 0x01 = announce it with /post).</summary>
+    /// optional flags (1; 0x01 = announce it with /post), optional second part of the price: price (4, 0 = none),
+    /// group (1, 0xFF = zen), number (2).</summary>
     public const byte RequestList = 0x03;
 
-    /// <summary>Buys a listing: listing id (16), price (4).</summary>
+    /// <summary>Buys a listing: listing id (16), price (4), optional second part of the price (4). The item waits in the
+    /// collection box of the buyer.</summary>
     public const byte RequestBuy = 0x04;
 
     /// <summary>Requests the own active listings. No payload.</summary>
@@ -64,19 +68,20 @@ public static class GlobalMarketPackets
     /// <summary>The window opens: at clerk (1), fee percent (1), minimum fee (4), tax percent (1), duration hours (2), maximum listings (1), price item count (1), price items (group 1, number 2).</summary>
     public const byte ResponseOpen = 0x06;
 
-    /// <summary>A page: page (2), total count (4), row count (1), rows.</summary>
+    /// <summary>A page: page (2), total count (4), row count (1), rows, own marks (1 per row), second prices (7 per row).</summary>
     public const byte ResponsePage = 0x07;
 
-    /// <summary>The own listings: row count (1), rows.</summary>
+    /// <summary>The own listings: row count (1), rows, second prices (7 per row).</summary>
     public const byte ResponseOwnListings = 0x08;
 
-    /// <summary>The collection box: credit count (1), credits (group 1 (0xFF = zen), number 2, amount 8), returned count (1), returned (id 16, status 1, item length 1, item).</summary>
+    /// <summary>The collection box: credit count (1), credits (group 1 (0xFF = zen), number 2, amount 8), returned count (1), returned (id 16, status 1 (cancelled, expired, or bought: an item which the player bought), item length 1, item).</summary>
     public const byte ResponseCollection = 0x09;
 
     /// <summary>The result of a request: result (1), see <see cref="MarketResult"/>.</summary>
     public const byte ResponseResult = 0x0A;
 
-    /// <summary>An item of the player was sold: price (4), price item group (1), number (2), payout (4), item length (1), item.</summary>
+    /// <summary>An item of the player was sold: price (4), price item group (1), number (2), payout (4), item length (1), item,
+    /// second part: price (4, 0 = none), group (1), number (2), payout (4).</summary>
     public const byte ResponseSold = 0x0B;
 
     /// <summary>The value of a group byte for zen.</summary>
@@ -226,6 +231,8 @@ public static class GlobalMarketPackets
             body.Add((byte)(viewerAccountId is { } viewer && listing.SellerAccountId == viewer ? 1 : 0));
         }
 
+        AddSecondPrices(body, listings);
+
         return Finish(ResponsePage, body);
     }
 
@@ -239,6 +246,7 @@ public static class GlobalMarketPackets
     {
         var body = new List<byte>();
         AddRows(body, listings, now);
+        AddSecondPrices(body, listings);
         return Finish(ResponseOwnListings, body);
     }
 
@@ -290,8 +298,9 @@ public static class GlobalMarketPackets
     /// </summary>
     /// <param name="listing">The listing.</param>
     /// <param name="payout">The payout.</param>
+    /// <param name="secondPayout">The payout of the second part of the price.</param>
     /// <returns>The packet.</returns>
-    public static byte[] WriteSold(MarketListing listing, int payout)
+    public static byte[] WriteSold(MarketListing listing, int payout, int secondPayout = 0)
     {
         var body = new List<byte>();
         AddInt32(body, listing.Price);
@@ -299,6 +308,8 @@ public static class GlobalMarketPackets
         AddUInt16(body, (ushort)(listing.PriceItemNumber ?? 0));
         AddInt32(body, payout);
         AddItem(body, listing.ItemData);
+        AddSecondPrice(body, listing);
+        AddInt32(body, listing.SecondPrice > 0 ? secondPayout : 0);
         return Finish(ResponseSold, body);
     }
 
@@ -320,6 +331,25 @@ public static class GlobalMarketPackets
             body.AddRange(header[..^1]);
             AddItem(body, listing.ItemData);
         }
+    }
+
+    /// <summary>
+    /// Adds the second part of the price of each row (7 bytes per row), after the rows and their marks.
+    /// </summary>
+    private static void AddSecondPrices(List<byte> body, IReadOnlyList<MarketListing> listings)
+    {
+        foreach (var listing in listings.Take(byte.MaxValue))
+        {
+            AddSecondPrice(body, listing);
+        }
+    }
+
+    private static void AddSecondPrice(List<byte> body, MarketListing listing)
+    {
+        var hasSecond = listing.SecondPrice > 0;
+        AddInt32(body, hasSecond ? listing.SecondPrice : 0);
+        body.Add(hasSecond ? listing.SecondPriceItemGroup ?? Zen : Zen);
+        AddUInt16(body, (ushort)(hasSecond ? listing.SecondPriceItemNumber ?? 0 : 0));
     }
 
     private static void AddItem(List<byte> body, byte[] itemData)

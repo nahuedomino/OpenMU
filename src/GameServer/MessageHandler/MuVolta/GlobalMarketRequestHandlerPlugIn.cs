@@ -78,7 +78,8 @@ public class GlobalMarketRequestHandlerPlugIn : IPacketHandlerPlugIn
                 {
                     var id = new Guid(payload.Span[..16]);
                     var price = BinaryPrimitives.ReadInt32LittleEndian(payload.Span[16..]);
-                    await this._actions.BuyAsync(player, id, price).ConfigureAwait(false);
+                    var secondPrice = payload.Length >= 24 ? BinaryPrimitives.ReadInt32LittleEndian(payload.Span[20..]) : 0;
+                    await this._actions.BuyAsync(player, id, price, secondPrice).ConfigureAwait(false);
                     break;
                 }
 
@@ -123,6 +124,15 @@ public class GlobalMarketRequestHandlerPlugIn : IPacketHandlerPlugIn
         var group = payload.Span[5];
         var number = (short)BinaryPrimitives.ReadUInt16LittleEndian(payload.Span[6..]);
         (byte Group, short Number)? priceItem = group == GlobalMarketPackets.Zen ? null : (group, number);
+        var secondPrice = 0;
+        (byte Group, short Number)? secondPriceItem = null;
+        if (payload.Length >= 16)
+        {
+            secondPrice = BinaryPrimitives.ReadInt32LittleEndian(payload.Span[9..]);
+            var secondGroup = payload.Span[13];
+            var secondNumber = (short)BinaryPrimitives.ReadUInt16LittleEndian(payload.Span[14..]);
+            secondPriceItem = secondGroup == GlobalMarketPackets.Zen ? null : (secondGroup, secondNumber);
+        }
 
         byte[] itemData = [];
         if (player.Inventory?.GetItem(slot) is { } item)
@@ -133,6 +143,6 @@ public class GlobalMarketRequestHandlerPlugIn : IPacketHandlerPlugIn
             itemData = buffer[..length];
         }
 
-        await this._actions.ListItemAsync(player, slot, price, priceItem, itemData, announce: payload.Length >= 9 && (payload.Span[8] & ListFlagAnnounce) != 0).ConfigureAwait(false);
+        await this._actions.ListItemAsync(player, slot, price, priceItem, itemData, announce: payload.Length >= 9 && (payload.Span[8] & ListFlagAnnounce) != 0, secondPrice, secondPriceItem).ConfigureAwait(false);
     }
 }

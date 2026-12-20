@@ -12,7 +12,7 @@ namespace MUnique.OpenMU.Persistence.EntityFramework.CompiledModels.ForAccountCo
     public partial class AccountContextModel
     {
         private AccountContextModel()
-            : base(skipDetectChanges: false, modelId: new Guid("b9c4d2cc-cc10-4eab-b205-caa782f4b166"), entityTypeCount: 51)
+            : base(skipDetectChanges: false, modelId: new Guid("6bd70cb6-f5e9-4c6c-b50a-2c3776a3c1d0"), entityTypeCount: 51)
         {
         }
 

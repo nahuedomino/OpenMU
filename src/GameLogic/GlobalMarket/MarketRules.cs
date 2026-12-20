@@ -118,6 +118,77 @@ public static class MarketRules
     }
 
     /// <summary>
+    /// Determines whether a price of up to two parts is allowed, and returns the reason if not.
+    /// The parts must be different currencies, e.g. 1 Jewel of Bless + 1 Jewel of Soul, or 1 Jewel of Chaos + 5,000,000 zen.
+    /// </summary>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="price">The first part.</param>
+    /// <param name="priceItem">The group and number of the price item of the first part; <c>null</c> for zen.</param>
+    /// <param name="secondPrice">The second part; 0 if the price has one part.</param>
+    /// <param name="secondPriceItem">The group and number of the price item of the second part; <c>null</c> for zen.</param>
+    /// <param name="maximumZen">The maximum zen, which a character can carry.</param>
+    /// <returns><see cref="MarketResult.Success"/>, if the price is allowed.</returns>
+    public static MarketResult CheckPrice(GlobalMarketConfiguration configuration, int price, (byte Group, short Number)? priceItem, int secondPrice, (byte Group, short Number)? secondPriceItem, int maximumZen)
+    {
+        var first = CheckPrice(configuration, price, priceItem, maximumZen);
+        if (first != MarketResult.Success || secondPrice == 0)
+        {
+            return first;
+        }
+
+        var second = CheckPrice(configuration, secondPrice, secondPriceItem, maximumZen);
+        if (second != MarketResult.Success)
+        {
+            return second;
+        }
+
+        return priceItem == secondPriceItem ? MarketResult.InvalidPrice : MarketResult.Success;
+    }
+
+    /// <summary>
+    /// Puts the parts of a price in the stored order: a price item part first, a zen part second.
+    /// A second part with an amount of 0 is no part; its currency is dropped.
+    /// </summary>
+    /// <param name="price">The first part.</param>
+    /// <param name="priceItem">The price item of the first part; <c>null</c> for zen.</param>
+    /// <param name="secondPrice">The second part; 0 for none.</param>
+    /// <param name="secondPriceItem">The price item of the second part; <c>null</c> for zen.</param>
+    /// <returns>The parts in the stored order.</returns>
+    public static (int Price, (byte Group, short Number)? PriceItem, int SecondPrice, (byte Group, short Number)? SecondPriceItem) NormalizePrice(
+        int price, (byte Group, short Number)? priceItem, int secondPrice, (byte Group, short Number)? secondPriceItem)
+    {
+        if (secondPrice == 0)
+        {
+            return (price, priceItem, 0, null);
+        }
+
+        return priceItem is null && secondPriceItem is not null
+            ? (secondPrice, secondPriceItem, price, null)
+            : (price, priceItem, secondPrice, secondPriceItem);
+    }
+
+    /// <summary>
+    /// Calculates the listing fee in zen of a price of up to two parts: a percentage of the zen part, at least the minimum fee.
+    /// </summary>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="price">The first part.</param>
+    /// <param name="priceItem">The price item of the first part; <c>null</c> for zen.</param>
+    /// <param name="secondPrice">The second part; 0 for none.</param>
+    /// <param name="secondPriceItem">The price item of the second part; <c>null</c> for zen.</param>
+    /// <returns>The fee.</returns>
+    public static int CalculateListingFee(GlobalMarketConfiguration configuration, int price, (byte Group, short Number)? priceItem, int secondPrice, (byte Group, short Number)? secondPriceItem)
+    {
+        if (priceItem is null)
+        {
+            return CalculateListingFee(configuration, price, true);
+        }
+
+        return secondPrice > 0 && secondPriceItem is null
+            ? CalculateListingFee(configuration, secondPrice, true)
+            : CalculateListingFee(configuration, price, false);
+    }
+
+    /// <summary>
     /// Splits pieces of a jewel into bundles of 30, 20 and 10 pieces and single pieces, like the jewel mix creates them.
     /// </summary>
     /// <param name="pieces">The number of pieces.</param>
@@ -243,9 +314,18 @@ public static class MarketRules
     /// <param name="culture">The seller's language.</param>
     /// <returns>The text, without "/post".</returns>
     public static string GetAnnouncement(Item item, int price, string? priceItemName, CultureInfo culture)
+        => GetAnnouncement(item, FormatPrice(price, priceItemName, culture), culture);
+
+    /// <summary>
+    /// Gets the /post text which announces a new listing, in the seller's language (Spanish or English).
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <param name="priceText">The price, see <see cref="FormatPrice(long, string?, CultureInfo)"/>.</param>
+    /// <param name="culture">The seller's language.</param>
+    /// <returns>The text, without "/post".</returns>
+    public static string GetAnnouncement(Item item, string priceText, CultureInfo culture)
     {
         var spanish = IsSpanish(culture);
-        var priceText = FormatPrice(price, priceItemName, culture);
         return spanish
             ? $"{DescribeShort(item)} agregado al Mercado Global ({priceText})"
             : $"{DescribeShort(item)} added to the Global Market ({priceText})";
@@ -261,9 +341,18 @@ public static class MarketRules
     /// <param name="culture">The seller's language.</param>
     /// <returns>The message.</returns>
     public static string GetSoldMessage(string itemName, int price, int payout, string? priceItemName, CultureInfo culture)
+        => GetSoldMessage(itemName, FormatPrice(price, priceItemName, culture), FormatPrice(payout, priceItemName, culture), culture);
+
+    /// <summary>
+    /// Gets the system message for the seller when a listing was sold, in the seller's language.
+    /// </summary>
+    /// <param name="itemName">The item name.</param>
+    /// <param name="priceText">The price, see <see cref="FormatPrice(long, string?, long, string?, CultureInfo)"/>.</param>
+    /// <param name="payoutText">The payout after the tax, formatted the same way.</param>
+    /// <param name="culture">The seller's language.</param>
+    /// <returns>The message.</returns>
+    public static string GetSoldMessage(string itemName, string priceText, string payoutText, CultureInfo culture)
     {
-        var priceText = FormatPrice(price, priceItemName, culture);
-        var payoutText = FormatPrice(payout, priceItemName, culture);
         return IsSpanish(culture)
             ? $"Mercado Global: se vendió tu {itemName} por {priceText}. Cobrá {payoutText} con Julia, la encargada del mercado."
             : $"Global Market: your {itemName} was sold for {priceText}. Collect {payoutText} from Julia, the market clerk.";
@@ -287,6 +376,41 @@ public static class MarketRules
         return sales == 1
             ? "Global Market: you sold 1 item. Collect the payment from Julia, the market clerk."
             : $"Global Market: you sold {sales} items. Collect the payments from Julia, the market clerk.";
+    }
+
+    /// <summary>
+    /// Gets the system message after entering the game, when bought items wait to be collected.
+    /// </summary>
+    /// <param name="items">The number of bought items which weren't collected.</param>
+    /// <param name="culture">The player's language.</param>
+    /// <returns>The message.</returns>
+    public static string GetWaitingPurchasesMessage(int items, CultureInfo culture)
+    {
+        if (IsSpanish(culture))
+        {
+            return items == 1
+                ? "Mercado Global: tenés 1 objeto comprado para retirar con Julia, la encargada del mercado."
+                : $"Mercado Global: tenés {items} objetos comprados para retirar con Julia, la encargada del mercado.";
+        }
+
+        return items == 1
+            ? "Global Market: 1 bought item waits for you at Julia, the market clerk."
+            : $"Global Market: {items} bought items wait for you at Julia, the market clerk.";
+    }
+
+    /// <summary>
+    /// Formats a price of up to two parts, e.g. "1 Jewel of Bless + 1 Jewel of Soul" or "1 Jewel of Chaos + 5.000.000 zen".
+    /// </summary>
+    /// <param name="amount">The first part.</param>
+    /// <param name="priceItemName">The name of the price item of the first part; <c>null</c> for zen.</param>
+    /// <param name="secondAmount">The second part; 0 for none.</param>
+    /// <param name="secondPriceItemName">The name of the price item of the second part; <c>null</c> for zen.</param>
+    /// <param name="culture">The language.</param>
+    /// <returns>The text.</returns>
+    public static string FormatPrice(long amount, string? priceItemName, long secondAmount, string? secondPriceItemName, CultureInfo culture)
+    {
+        var text = FormatPrice(amount, priceItemName, culture);
+        return secondAmount > 0 ? $"{text} + {FormatPrice(secondAmount, secondPriceItemName, culture)}" : text;
     }
 
     /// <summary>

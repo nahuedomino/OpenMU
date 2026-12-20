@@ -55,6 +55,7 @@ public interface IGlobalMarketViewPlugIn : IViewPlugIn
     /// </summary>
     /// <param name="listing">The sold listing.</param>
     /// <param name="payout">What the seller receives after the tax.</param>
+    /// <param name="secondPayout">The payout of the second part of the price; 0 if the price has one part.</param>
     /// <returns>The task.</returns>
-    ValueTask ShowSoldAsync(MarketListing listing, int payout);
+    ValueTask ShowSoldAsync(MarketListing listing, int payout, int secondPayout);
 }

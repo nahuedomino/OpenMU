@@ -41,6 +41,11 @@ public sealed record MarketListingQuery(MarketListingStatus Status, int Skip = 0
     public Guid? SellerAccountId { get; init; }
 
     /// <summary>
+    /// Gets the identifier of the buyer's account.
+    /// </summary>
+    public Guid? BuyerAccountId { get; init; }
+
+    /// <summary>
     /// Gets the item groups; empty for all groups.
     /// </summary>
     public IReadOnlyCollection<byte> ItemGroups { get; init; } = [];
@@ -101,7 +106,8 @@ public sealed record MarketListingQuery(MarketListingStatus Status, int Skip = 0
     public string? NameContains { get; init; }
 
     /// <summary>
-    /// Gets a value indicating whether only listings in zen (<c>true</c>) or only in items (<c>false</c>) are searched.
+    /// Gets a value indicating whether only listings in zen only (<c>true</c>) or only listings with a price item part (<c>false</c>) are searched.
+    /// A price of a jewel and zen has the jewel as its first part, so it counts as a price in items.
     /// </summary>
     public bool? OnlyZenPrices { get; init; }
 
@@ -125,6 +131,7 @@ public sealed record MarketListingQuery(MarketListingStatus Status, int Skip = 0
     {
         return listing.Status == this.Status
                && (this.SellerAccountId is not { } seller || listing.SellerAccountId == seller)
+               && (this.BuyerAccountId is not { } buyer || listing.BuyerAccountId == buyer)
                && (this.ItemGroups.Count == 0 || this.ItemGroups.Contains(listing.ItemGroup))
                && (this.ItemNumber is not { } number || listing.ItemNumber == number)
                && (this.ClassBit is not { } classBit || listing.ClassMask == 0 || (listing.ClassMask & classBit) != 0)

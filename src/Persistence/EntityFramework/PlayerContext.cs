@@ -795,6 +795,11 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
             listings = listings.Where(listing => listing.SellerAccountId == seller);
         }
 
+        if (query.BuyerAccountId is { } buyer)
+        {
+            listings = listings.Where(listing => listing.BuyerAccountId == buyer);
+        }
+
         if (query.ItemGroups.Count > 0)
         {
             var groups = query.ItemGroups.ToList();
