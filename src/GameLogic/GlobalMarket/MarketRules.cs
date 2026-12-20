@@ -247,8 +247,8 @@ public static class MarketRules
         var spanish = IsSpanish(culture);
         var priceText = FormatPrice(price, priceItemName, culture);
         return spanish
-            ? $"{DescribeShort(item)} agregado al Mercado Global ({priceText}). Tecla Y"
-            : $"{DescribeShort(item)} added to the Global Market ({priceText}). Key Y";
+            ? $"{DescribeShort(item)} agregado al Mercado Global ({priceText})"
+            : $"{DescribeShort(item)} added to the Global Market ({priceText})";
     }
 
     /// <summary>

@@ -414,10 +414,10 @@ public class GlobalMarketTests
         Assert.That(MarketRules.DescribeShort(item), Is.EqualTo("Kris +13+S"));
         Assert.That(
             MarketRules.GetAnnouncement(item, 1_000, "Jewel of Bless", System.Globalization.CultureInfo.GetCultureInfo("en")),
-            Is.EqualTo("Kris +13+S added to the Global Market (1,000 Jewel of Bless). Key Y"));
+            Is.EqualTo("Kris +13+S added to the Global Market (1,000 Jewel of Bless)"));
         Assert.That(
             MarketRules.GetAnnouncement(item, 1_500_000, null, System.Globalization.CultureInfo.GetCultureInfo("es")),
-            Is.EqualTo("Kris +13+S agregado al Mercado Global (1.500.000 zen). Tecla Y"));
+            Is.EqualTo("Kris +13+S agregado al Mercado Global (1.500.000 zen)"));
         Assert.That(MarketRules.DescribeShort(new Persistence.BasicModel.Item { Definition = this._sword }), Is.EqualTo("Kris"));
     }
 
