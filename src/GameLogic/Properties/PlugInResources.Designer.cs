@@ -5110,6 +5110,24 @@ namespace MUnique.OpenMU.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Global market: sales notice.
+        /// </summary>
+        public static string GlobalMarketSalesNoticePlugIn_Name {
+            get {
+                return ResourceManager.GetString("GlobalMarketSalesNoticePlugIn_Name", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to When a character enters the game, tells the player about sales.
+        /// </summary>
+        public static string GlobalMarketSalesNoticePlugIn_Description {
+            get {
+                return ResourceManager.GetString("GlobalMarketSalesNoticePlugIn_Description", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Global market expiration.
         /// </summary>
         public static string GlobalMarketExpiryPlugIn_Name {

@@ -13,7 +13,9 @@ using MUnique.OpenMU.GameLogic;
 using MUnique.OpenMU.GameLogic.Attributes;
 using MUnique.OpenMU.GameLogic.GlobalMarket;
 using MUnique.OpenMU.GameLogic.NPC;
+using MUnique.OpenMU.GameLogic.Views;
 using MUnique.OpenMU.GameLogic.Views.GlobalMarket;
+using MUnique.OpenMU.Interfaces;
 using MUnique.OpenMU.Persistence;
 using MUnique.OpenMU.Persistence.InMemory;
 using MUnique.OpenMU.PlugIns;
@@ -166,6 +168,12 @@ public class GlobalMarketTests
         Assert.That(await this._actions.BuyAsync(buyer, listing.Id, 1_999_999).ConfigureAwait(false), Is.EqualTo(MarketResult.PriceChanged));
         Assert.That(await this._actions.BuyAsync(seller, listing.Id, 2_000_000).ConfigureAwait(false), Is.EqualTo(MarketResult.OwnListing));
         Assert.That(await this._actions.BuyAsync(buyer, listing.Id, 2_000_000).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+        Mock.Get(seller.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Verify(p => p.ShowMessageAsync("Global Market: your Kris was sold for 2,000,000 zen. Collect 1,900,000 zen from Julia, the market clerk.", MessageType.BlueNormal), Times.Once);
+        GlobalMarketSalesNoticePlugIn.Delay = TimeSpan.Zero;
+        await new GlobalMarketSalesNoticePlugIn().NotifyAsync(seller, seller.Account!.GetId()).ConfigureAwait(false);
+        Mock.Get(seller.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Verify(p => p.ShowMessageAsync("Global Market: you sold 1 item. Collect the payment from Julia, the market clerk.", MessageType.BlueNormal), Times.Once);
         Assert.That(buyer.Money, Is.EqualTo(1_000_000));
         Assert.That(buyer.Inventory!.Items, Does.Contain(sword));
         Assert.That(await this.SearchActiveAsync(buyer).ConfigureAwait(false), Is.Empty);
@@ -174,6 +182,9 @@ public class GlobalMarketTests
         Assert.That(await this._actions.CollectAsync(seller).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
         Assert.That(seller.Money, Is.EqualTo(980_000 + 1_900_000));
         Assert.That(await this._actions.CollectAsync(seller).ConfigureAwait(false), Is.EqualTo(MarketResult.NothingToCollect));
+        await new GlobalMarketSalesNoticePlugIn().NotifyAsync(seller, seller.Account!.GetId()).ConfigureAwait(false);
+        Mock.Get(seller.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Verify(p => p.ShowMessageAsync(It.Is<string>(m => m.Contains("you sold")), MessageType.BlueNormal), Times.Once, "no notice once collected");
     }
 
     /// <summary>
@@ -376,7 +387,21 @@ public class GlobalMarketTests
             await player.PlayerState.TryAdvanceToAsync(PlayerState.NpcDialogOpened).ConfigureAwait(false);
         }
 
+        await this._gameContext.AddPlayerAsync(player).ConfigureAwait(false);
         return player;
+    }
+
+    /// <summary>
+    /// The sale messages in Spanish.
+    /// </summary>
+    [Test]
+    public void SoldMessagesInSpanish()
+    {
+        var spanish = System.Globalization.CultureInfo.GetCultureInfo("es");
+        Assert.That(
+            MarketRules.GetSoldMessage("Kris", 1_000, 950, "Jewel of Bless", spanish),
+            Is.EqualTo("Mercado Global: se vendió tu Kris por 1.000 Jewel of Bless. Cobrá 950 Jewel of Bless con Julia, la encargada del mercado."));
+        Assert.That(MarketRules.GetUncollectedSalesMessage(3, spanish), Is.EqualTo("Mercado Global: vendiste 3 objetos. Cobralos con Julia, la encargada del mercado."));
     }
 
     /// <summary>

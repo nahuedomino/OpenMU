@@ -244,13 +244,65 @@ public static class MarketRules
     /// <returns>The text, without "/post".</returns>
     public static string GetAnnouncement(Item item, int price, string? priceItemName, CultureInfo culture)
     {
-        var spanish = culture.TwoLetterISOLanguageName == "es";
-        var amount = price.ToString("N0", spanish ? CultureInfo.GetCultureInfo("es-AR") : CultureInfo.InvariantCulture);
-        var priceText = priceItemName is null ? $"{amount} zen" : $"{amount} {priceItemName}";
+        var spanish = IsSpanish(culture);
+        var priceText = FormatPrice(price, priceItemName, culture);
         return spanish
             ? $"{DescribeShort(item)} agregado al Mercado Global ({priceText}). Tecla Y"
             : $"{DescribeShort(item)} added to the Global Market ({priceText}). Key Y";
     }
+
+    /// <summary>
+    /// Gets the system message for the seller when a listing was sold, in the seller's language.
+    /// </summary>
+    /// <param name="itemName">The item name.</param>
+    /// <param name="price">The price.</param>
+    /// <param name="payout">The payout after the tax.</param>
+    /// <param name="priceItemName">The name of the price item; <c>null</c> for zen.</param>
+    /// <param name="culture">The seller's language.</param>
+    /// <returns>The message.</returns>
+    public static string GetSoldMessage(string itemName, int price, int payout, string? priceItemName, CultureInfo culture)
+    {
+        var priceText = FormatPrice(price, priceItemName, culture);
+        var payoutText = FormatPrice(payout, priceItemName, culture);
+        return IsSpanish(culture)
+            ? $"Mercado Global: se vendió tu {itemName} por {priceText}. Cobrá {payoutText} con Julia, la encargada del mercado."
+            : $"Global Market: your {itemName} was sold for {priceText}. Collect {payoutText} from Julia, the market clerk.";
+    }
+
+    /// <summary>
+    /// Gets the system message after entering the game, when sales wait to be collected.
+    /// </summary>
+    /// <param name="sales">The number of sales which weren't collected.</param>
+    /// <param name="culture">The player's language.</param>
+    /// <returns>The message.</returns>
+    public static string GetUncollectedSalesMessage(int sales, CultureInfo culture)
+    {
+        if (IsSpanish(culture))
+        {
+            return sales == 1
+                ? "Mercado Global: vendiste 1 objeto. Cobralo con Julia, la encargada del mercado."
+                : $"Mercado Global: vendiste {sales} objetos. Cobralos con Julia, la encargada del mercado.";
+        }
+
+        return sales == 1
+            ? "Global Market: you sold 1 item. Collect the payment from Julia, the market clerk."
+            : $"Global Market: you sold {sales} items. Collect the payments from Julia, the market clerk.";
+    }
+
+    /// <summary>
+    /// Formats a price, e.g. "1,000 Jewel of Bless" or "1.500.000 zen".
+    /// </summary>
+    /// <param name="amount">The amount.</param>
+    /// <param name="priceItemName">The name of the price item; <c>null</c> for zen.</param>
+    /// <param name="culture">The language.</param>
+    /// <returns>The text.</returns>
+    public static string FormatPrice(long amount, string? priceItemName, CultureInfo culture)
+    {
+        var text = amount.ToString("N0", IsSpanish(culture) ? CultureInfo.GetCultureInfo("es-AR") : CultureInfo.InvariantCulture);
+        return $"{text} {priceItemName ?? "zen"}";
+    }
+
+    private static bool IsSpanish(CultureInfo culture) => culture.TwoLetterISOLanguageName == "es";
 
     private static bool IsSellableCore(Item item)
     {

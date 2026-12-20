@@ -257,6 +257,32 @@ public class GlobalMarketActions
                && player.ShopStorage?.StoreOpen is not true;
     }
 
+    /// <summary>
+    /// Tells the seller about the sale: every character of the seller's account in this game server gets a system
+    /// message in its language (and the market window its update). Sellers who aren't online get
+    /// <see cref="MarketRules.GetUncollectedSalesMessage"/> when they enter the game.
+    /// </summary>
+    private static async ValueTask NotifySellerAsync(IGameContext gameContext, MarketListing listing, int payout)
+    {
+        try
+        {
+            var priceItemName = listing.PriceItemGroup is { } group
+                ? FindDefinition(gameContext, group, listing.PriceItemNumber ?? 0)?.Name.ValueInNeutralLanguage
+                : null;
+            var players = await gameContext.GetPlayersAsync().ConfigureAwait(false);
+            foreach (var seller in players.Where(p => p.Account is { } a && a.GetId() == listing.SellerAccountId && p.SelectedCharacter is not null && p.CurrentMap is not null))
+            {
+                var message = MarketRules.GetSoldMessage(listing.ItemName, listing.Price, payout, priceItemName, seller.Culture);
+                await seller.ShowBlueMessageAsync(message).ConfigureAwait(false);
+                await seller.InvokeViewPlugInAsync<IGlobalMarketViewPlugIn>(p => p.ShowSoldAsync(listing, payout)).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            gameContext.LoggerFactory.CreateLogger<GlobalMarketActions>().LogError(ex, "Global market: telling the seller about listing {Listing} failed.", listing.Id);
+        }
+    }
+
     private static async ValueTask AnnounceAsync(Player player, string announcement)
     {
         try
@@ -531,10 +557,7 @@ public class GlobalMarketActions
         await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
         player.GameContext.PlugInManager.GetPlugInPoint<IGlobalMarketPlugIn>()?.ItemBought(player, boughtListing, boughtItem, paymentItems.Select(p => p.Item).ToList(), paidOut);
 
-        if (player.GameContext.GetPlayerByCharacterName(boughtListing.SellerCharacterName) is { } seller)
-        {
-            await seller.InvokeViewPlugInAsync<IGlobalMarketViewPlugIn>(p => p.ShowSoldAsync(boughtListing, paidOut)).ConfigureAwait(false);
-        }
+        await NotifySellerAsync(player.GameContext, boughtListing, paidOut).ConfigureAwait(false);
 
         return MarketResult.Success;
     }

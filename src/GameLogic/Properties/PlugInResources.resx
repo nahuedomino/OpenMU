@@ -1864,4 +1864,10 @@
   <data name="GlobalMarketExpiryPlugIn_Description" xml:space="preserve">
     <value>Expires the listings of the global market whose time is over, once a minute.</value>
   </data>
+  <data name="GlobalMarketSalesNoticePlugIn_Name" xml:space="preserve">
+    <value>Global market: sales notice</value>
+  </data>
+  <data name="GlobalMarketSalesNoticePlugIn_Description" xml:space="preserve">
+    <value>When a character enters the game, tells the player about sales of the global market which wait to be collected.</value>
+  </data>
 </root>
