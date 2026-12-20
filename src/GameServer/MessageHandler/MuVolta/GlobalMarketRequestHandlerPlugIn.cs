@@ -35,7 +35,23 @@ public class GlobalMarketRequestHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
-        if (packet.Length < 4 || player is not RemotePlayer remotePlayer || !IsAllowedNow(player))
+        if (packet.Length < 4 || player is not RemotePlayer remotePlayer)
+        {
+            return;
+        }
+
+        if (packet.Span[3] == GlobalMarketPackets.RequestClientLanguage)
+        {
+            // MU Volta: not a market request, so it neither waits for nor counts against the market's throttle.
+            if (packet.Length >= 6)
+            {
+                player.TrySetClientLanguage(packet.Span[4..6]);
+            }
+
+            return;
+        }
+
+        if (!IsAllowedNow(player))
         {
             return;
         }

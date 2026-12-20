@@ -51,6 +51,9 @@ public static class GlobalMarketPackets
     /// <summary>Collects everything that fits. No payload.</summary>
     public const byte RequestCollect = 0x08;
 
+    /// <summary>The language of the game client: two lowercase ASCII letters (ISO 639-1), e.g. "es". Not throttled.</summary>
+    public const byte RequestClientLanguage = 0x10;
+
     /// <summary>The window opens: at clerk (1), fee percent (1), minimum fee (4), tax percent (1), duration hours (2), maximum listings (1), price item count (1), price items (group 1, number 2).</summary>
     public const byte ResponseOpen = 0x06;
 
