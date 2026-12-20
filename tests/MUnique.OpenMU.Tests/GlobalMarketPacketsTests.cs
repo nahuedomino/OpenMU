@@ -106,7 +106,9 @@ public class GlobalMarketPacketsTests
         var packet = GlobalMarketPackets.WriteOpen(true, new GlobalMarketConfiguration());
 
         Assert.That(packet[4], Is.EqualTo(GlobalMarketPackets.ResponseOpen));
-        Assert.That(packet[5], Is.EqualTo(1), "at clerk");
+        Assert.That(packet[5], Is.EqualTo(GlobalMarketPackets.OpenFlagAtClerk | GlobalMarketPackets.OpenFlagCanList), "at clerk, can list");
+        Assert.That(GlobalMarketPackets.WriteOpen(false, new GlobalMarketConfiguration())[5], Is.EqualTo(GlobalMarketPackets.OpenFlagCanList), "anywhere: can list");
+        Assert.That(GlobalMarketPackets.WriteOpen(false, new GlobalMarketConfiguration { ListOnlyAtClerk = true })[5], Is.EqualTo(0), "list only at the clerk");
         Assert.That(packet[6], Is.EqualTo(1), "fee percent");
         Assert.That(BinaryPrimitives.ReadInt32LittleEndian(packet.AsSpan(7)), Is.EqualTo(10_000));
         Assert.That(packet[11], Is.EqualTo(5), "tax percent");

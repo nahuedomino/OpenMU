@@ -111,11 +111,12 @@ public class GlobalMarketTests
     }
 
     /// <summary>
-    /// A listing needs the clerk.
+    /// With <see cref="GlobalMarketConfiguration.ListOnlyAtClerk"/>, a listing needs the clerk.
     /// </summary>
     [Test]
-    public async Task ListingNeedsTheClerkAsync()
+    public async Task ListingNeedsTheClerkIfConfiguredAsync()
     {
+        this._configuration.ListOnlyAtClerk = true;
         var seller = await this.CreatePlayerAsync("Seller", 1_000_000, atClerk: false).ConfigureAwait(false);
         var slot = await this.AddItemAsync(seller, this._sword).ConfigureAwait(false);
 
@@ -124,6 +125,22 @@ public class GlobalMarketTests
         Assert.That(result, Is.EqualTo(MarketResult.NotAtClerk));
         Assert.That(seller.Inventory!.GetItem(slot), Is.Not.Null);
         Assert.That(seller.Money, Is.EqualTo(1_000_000));
+    }
+
+    /// <summary>
+    /// By default, items are listed from anywhere; collecting still needs the clerk.
+    /// </summary>
+    [Test]
+    public async Task ListingWorksAnywhereByDefaultAsync()
+    {
+        var seller = await this.CreatePlayerAsync("Seller", 1_000_000, atClerk: false).ConfigureAwait(false);
+        var slot = await this.AddItemAsync(seller, this._sword).ConfigureAwait(false);
+
+        var result = await this._actions.ListItemAsync(seller, slot, 500_000, null, [1, 2, 3]).ConfigureAwait(false);
+
+        Assert.That(result, Is.EqualTo(MarketResult.Success));
+        Assert.That(seller.Inventory!.GetItem(slot), Is.Null);
+        Assert.That(await this._actions.CollectAsync(seller).ConfigureAwait(false), Is.EqualTo(MarketResult.NotAtClerk));
     }
 
     /// <summary>

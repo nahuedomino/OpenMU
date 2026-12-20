@@ -287,7 +287,7 @@ public class GlobalMarketActions
             return MarketResult.Disabled;
         }
 
-        if (!IsAtClerk(player, configuration))
+        if (configuration.ListOnlyAtClerk && !IsAtClerk(player, configuration))
         {
             return MarketResult.NotAtClerk;
         }

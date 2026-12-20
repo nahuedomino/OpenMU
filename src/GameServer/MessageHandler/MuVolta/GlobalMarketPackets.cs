@@ -54,6 +54,12 @@ public static class GlobalMarketPackets
     /// <summary>The language of the game client: two lowercase ASCII letters (ISO 639-1), e.g. "es". Not throttled.</summary>
     public const byte RequestClientLanguage = 0x10;
 
+    /// <summary>Flag of the open response: the player talks to the clerk and can collect.</summary>
+    public const byte OpenFlagAtClerk = 0x01;
+
+    /// <summary>Flag of the open response: the player can list items here.</summary>
+    public const byte OpenFlagCanList = 0x02;
+
     /// <summary>The window opens: at clerk (1), fee percent (1), minimum fee (4), tax percent (1), duration hours (2), maximum listings (1), price item count (1), price items (group 1, number 2).</summary>
     public const byte ResponseOpen = 0x06;
 
@@ -181,7 +187,7 @@ public static class GlobalMarketPackets
         var priceItems = MarketRules.ParsePriceItems(configuration).Take(byte.MaxValue).ToList();
         var body = new List<byte>
         {
-            (byte)(atClerk ? 1 : 0),
+            (byte)((atClerk ? OpenFlagAtClerk : 0) | (atClerk || !configuration.ListOnlyAtClerk ? OpenFlagCanList : 0)),
             (byte)Math.Clamp(configuration.ListingFeePercent, 0, 100),
         };
         AddInt32(body, configuration.MinimumListingFee);

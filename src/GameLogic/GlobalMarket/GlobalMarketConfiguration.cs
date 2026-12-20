@@ -45,6 +45,12 @@ public class GlobalMarketConfiguration
     public int MinimumCharacterLevel { get; set; } = 6;
 
     /// <summary>
+    /// Gets or sets a value indicating whether items can only be listed at the market clerk. When <c>false</c> (MU Volta
+    /// default), players list from anywhere with the market key; collecting is always at the clerk.
+    /// </summary>
+    public bool ListOnlyAtClerk { get; set; }
+
+    /// <summary>
     /// Gets or sets the minimum zen price.
     /// </summary>
     public int MinimumZenPrice { get; set; } = 1;
