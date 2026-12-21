@@ -4,6 +4,7 @@
 
 namespace MUnique.OpenMU.Tests;
 
+using Moq;
 using MUnique.OpenMU.GameLogic.PlugIns.PeriodicTasks;
 using MUnique.OpenMU.GameServer.MessageHandler.MuVolta;
 
@@ -102,7 +103,55 @@ public class EventScheduleTest
         expected.AddRange(new byte[] { 20, 0, 2 });
         expected.AddRange(BitConverter.GetBytes(-600));
         expected.AddRange(BitConverter.GetBytes(3600));
+        expected.Add(0); // no boss status
         expected[2] = (byte)expected.Count;
         Assert.That(packet, Is.EqualTo(expected.ToArray()));
+    }
+
+    /// <summary>
+    /// After the events, per event its boss status: 0, or 1 with alive, total and the last killer's name.
+    /// </summary>
+    [Test]
+    public void PacketEndsWithTheBossStatusOfEachEvent()
+    {
+        var events = new[]
+        {
+            new ScheduledEvent("Balrog invasion", TimeSpan.FromMinutes(30), [Now.AddMinutes(-10)], new BossStatus(0, 1, "Vesper")),
+            new ScheduledEvent("Kanturu", TimeSpan.FromMinutes(20), [Now.AddHours(1)]),
+            new ScheduledEvent("Red Dragons invasion", TimeSpan.FromMinutes(30), [Now.AddMinutes(-5)], new BossStatus(3, 5, null)),
+        };
+
+        var packet = EventSchedule.WritePacket(events, Now);
+
+        var trailer = new List<byte> { 1, 0, 1, 6 };
+        trailer.AddRange("Vesper"u8.ToArray());
+        trailer.Add(0);
+        trailer.AddRange(new byte[] { 1, 3, 5, 0 });
+        Assert.That(packet[^trailer.Count..], Is.EqualTo(trailer.ToArray()));
+        Assert.That(packet[1] << 8 | packet[2], Is.EqualTo(packet.Length));
+    }
+
+    /// <summary>
+    /// The boss status is read from a plugin's public GetBossStatus(IGameContext) by reflection; plugins without
+    /// one, and runs without bosses, have none.
+    /// </summary>
+    [Test]
+    public void TheBossStatusIsReadFromThePlugIn()
+    {
+        var context = new Mock<GameLogic.IGameContext>().Object;
+
+        Assert.That(EventSchedule.GetBossStatus(new WithBosses((2, 5, "Brokling")), context), Is.EqualTo(new BossStatus(2, 5, "Brokling")));
+        Assert.That(EventSchedule.GetBossStatus(new WithBosses((0, 1, " ")), context), Is.EqualTo(new BossStatus(0, 1, null)));
+        Assert.That(EventSchedule.GetBossStatus(new WithBosses(null), context), Is.Null);
+        Assert.That(EventSchedule.GetBossStatus(new WithBosses((0, 0, null)), context), Is.Null);
+        Assert.That(EventSchedule.GetBossStatus(new object(), context), Is.Null);
+    }
+
+    /// <summary>
+    /// The shape of MuVolta.PlugIns' invasion plugins.
+    /// </summary>
+    private sealed class WithBosses((int Alive, int Total, string? LastKiller)? status)
+    {
+        public (int Alive, int Total, string? LastKiller)? GetBossStatus(GameLogic.IGameContext gameContext) => status;
     }
 }

@@ -36,16 +36,16 @@ public class EventScheduleRequestHandlerPlugIn : IPacketHandlerPlugIn
     /// <summary>
     /// Gets the active events with a timetable.
     /// </summary>
-    /// <param name="plugInManager">The plugin manager.</param>
-    /// <returns>The plugin types and configurations.</returns>
-    public static IEnumerable<(Type PlugInType, PeriodicTaskConfiguration Configuration)> GetActiveEvents(PlugInManager plugInManager)
+    /// <param name="gameContext">The game server, with its plugin manager.</param>
+    /// <returns>The plugin types, configurations and the boss status of the runs going on.</returns>
+    public static IEnumerable<(Type PlugInType, PeriodicTaskConfiguration Configuration, BossStatus? Bosses)> GetActiveEvents(IGameContext gameContext)
     {
-        foreach (var plugIn in plugInManager.GetActivePlugInsOf<IPeriodicTaskPlugIn>().OfType<IScheduledPlugIn>())
+        foreach (var plugIn in gameContext.PlugInManager.GetActivePlugInsOf<IPeriodicTaskPlugIn>().OfType<IScheduledPlugIn>())
         {
             var configuration = plugIn.GetType().GetProperty("Configuration", BindingFlags.Public | BindingFlags.Instance)?.GetValue(plugIn) as PeriodicTaskConfiguration;
             if (configuration is { Timetable.Count: > 0 })
             {
-                yield return (plugIn.GetType(), configuration);
+                yield return (plugIn.GetType(), configuration, EventSchedule.GetBossStatus(plugIn, gameContext));
             }
         }
     }
@@ -72,7 +72,7 @@ public class EventScheduleRequestHandlerPlugIn : IPacketHandlerPlugIn
             last.Value = now;
         }
 
-        var events = EventSchedule.Build(GetActiveEvents(player.GameContext.PlugInManager), gameServer.Id, now, player.GameContext.ServerTimeZone);
+        var events = EventSchedule.Build(GetActiveEvents(player.GameContext), gameServer.Id, now, player.GameContext.ServerTimeZone);
         var response = EventSchedule.WritePacket(events, now);
 
         int Write()
