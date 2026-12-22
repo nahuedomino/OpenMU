@@ -75,6 +75,7 @@ public class QuestCompletionAction
         }
 
         questState!.LastFinishedQuest = activeQuest;
+        player.RecordSolvedQuest(activeQuest);
         foreach (var requiredItem in activeQuest.RequiredItems)
         {
             var requiredLevel = requiredItem.DropItemGroup?.ItemLevel;
