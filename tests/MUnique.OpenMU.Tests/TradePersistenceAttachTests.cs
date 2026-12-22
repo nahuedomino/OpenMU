@@ -41,6 +41,26 @@ public class TradePersistenceAttachTests
         Assert.That(safeContext.ChangeTracker.Entries<TrackedOption>().Count(), Is.EqualTo(1));
     }
 
+    /// <summary>
+    /// Attaching an entity which was created in the same context and not saved yet keeps it added. Otherwise the save
+    /// sends an UPDATE for a row which doesn't exist, and the entity is dropped from the save ("row is gone already").
+    /// </summary>
+    [Test]
+    public void AttachKeepsAnAddedEntityAdded()
+    {
+        using var context = new TradeAttachContext();
+        using var tracking = new TestTrackingContext(context);
+        var item = new TrackedItem { Id = Guid.NewGuid() };
+        context.Add(item);
+
+        tracking.Attach(item);
+        Assert.That(context.Entry(item).State, Is.EqualTo(EntityState.Added));
+
+        var other = new TrackedItem { Id = Guid.NewGuid() };
+        tracking.Attach(other);
+        Assert.That(context.Entry(other).State, Is.EqualTo(EntityState.Unchanged));
+    }
+
     private static (TrackedItem Existing, TrackedItem Incoming) CreateGraph()
     {
         var duplicateId = Guid.NewGuid();
