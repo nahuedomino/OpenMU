@@ -129,13 +129,22 @@ public class QuestCompletionAction
                 {
                     await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
                 }
-                else if (player.CurrentMap is { } currentMap)
-                {
-                    await currentMap.AddAsync(new DroppedItem(item, player.Position, currentMap, player, player.GetAsEnumerable())).ConfigureAwait(false);
-                }
                 else
                 {
-                    player.Logger.LogWarning("Quest reward item {Item} of player {Player} is lost: the inventory is full and the player is on no map.", item, player);
+                    // The item was never saved: drop a temporary copy, like a monster drop, which becomes persistent
+                    // in the context of whoever picks it up. The new entity would otherwise be attached as an existing
+                    // row at pickup, and its save would fail with "row is gone" and lose the item.
+                    var droppedItem = new TemporaryItem();
+                    droppedItem.AssignValues(item);
+                    await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+                    if (player.CurrentMap is { } currentMap)
+                    {
+                        await currentMap.AddAsync(new DroppedItem(droppedItem, player.Position, currentMap, player, player.GetAsEnumerable())).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        player.Logger.LogWarning("Quest reward item {Item} of player {Player} is lost: the inventory is full and the player is on no map.", droppedItem, player);
+                    }
                 }
 
                 break;
