@@ -67,7 +67,29 @@ public static class PlayerQuestExtensions
                                && (q.MaximumCharacterLevel == default || q.MaximumCharacterLevel >= player.Level))
                    .Where(q => !q.EvolvesIntoInactiveClass(player))
                    .Where(q => !q.IsOfAnEvolutionAlreadyHad(player))
+                   .Where(q => !q.IsAlreadySolvedBy(player))
                ?? Enumerable.Empty<QuestDefinition>();
+    }
+
+    /// <summary>
+    /// Determines whether the character already solved this quest or a later one of its group, and it isn't
+    /// <see cref="QuestDefinition.Repeatable"/>. The quests of a group get higher numbers as their level ranges rise,
+    /// so a character only goes forward: otherwise overlapping level ranges let it take an earlier quest (and its
+    /// reward) again after solving a later one.
+    /// </summary>
+    /// <param name="quest">The quest.</param>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c>, if the quest may not be started (again); Otherwise, <c>false</c>.</returns>
+    public static bool IsAlreadySolvedBy(this QuestDefinition quest, Player player)
+    {
+        if (quest.Repeatable)
+        {
+            return false;
+        }
+
+        var questStates = player.SelectedCharacter?.QuestStates ?? Enumerable.Empty<CharacterQuestState>();
+        var lastFinished = questStates.FirstOrDefault(q => q.Group == quest.Group)?.LastFinishedQuest;
+        return lastFinished is not null && quest.Number <= lastFinished.Number;
     }
 
     /// <summary>
