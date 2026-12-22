@@ -139,6 +139,14 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext
     public void Attach(object item)
     {
         using var l = this._lock.Lock();
+
+        // An entity which is added already (created in this context, not saved yet) must stay added: Attach would
+        // turn it into an existing row, so the save sends an UPDATE for a row which doesn't exist and drops the entity.
+        if (this.Context.ChangeTracker.Entries().Any(e => ReferenceEquals(e.Entity, item) && e.State == EntityState.Added))
+        {
+            return;
+        }
+
         this.Context.Attach(item);
     }
 
