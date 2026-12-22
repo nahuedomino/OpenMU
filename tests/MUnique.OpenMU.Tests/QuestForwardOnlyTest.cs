@@ -87,7 +87,59 @@ public class QuestForwardOnlyTest
         Assert.That(available, Is.EquivalentTo(new short[] { 25, 31, 37 }));
     }
 
-    private static async ValueTask<(Player Player, CharacterQuestState State)> CreatePlayerAsync(bool repeatable, short? lastFinished)
+    /// <summary>
+    /// Tests that with a record of the solved quests, a quest skipped before the last solved one is offered and can be
+    /// started, while the solved ones stay refused.
+    /// </summary>
+    [Test]
+    public async ValueTask ASkippedEarlierQuestIsOfferedWithTheRecordAsync()
+    {
+        var (player, state) = await CreatePlayerAsync(repeatable: false, lastFinished: 31, solved: [31]).ConfigureAwait(false);
+
+        Assert.That(player.GetAvailableQuestsOfOpenedNpc().Select(q => q.Number), Is.EquivalentTo(new short[] { 25, 37 }));
+
+        await new QuestStartAction().StartQuestAsync(player, Group, 31).ConfigureAwait(false);
+        Assert.That(state.ActiveQuest, Is.Null);
+
+        await new QuestStartAction().StartQuestAsync(player, Group, 25).ConfigureAwait(false);
+        Assert.That(state.ActiveQuest?.Number, Is.EqualTo(25));
+    }
+
+    /// <summary>
+    /// Tests that every recorded quest stays refused, also one below the last solved quest.
+    /// </summary>
+    [Test]
+    public async ValueTask RecordedQuestsStayRefusedAsync()
+    {
+        var (player, _) = await CreatePlayerAsync(repeatable: false, lastFinished: 25, solved: [25, 37]).ConfigureAwait(false);
+
+        Assert.That(player.GetAvailableQuestsOfOpenedNpc().Select(q => q.Number), Is.EquivalentTo(new short[] { 31 }));
+    }
+
+    /// <summary>
+    /// Tests that solving a quest records it once, in the marker group, and only for a non-repeatable quest.
+    /// </summary>
+    [Test]
+    public async ValueTask SolvingRecordsTheQuestOnceAsync()
+    {
+        var (player, _) = await CreatePlayerAsync(repeatable: false, lastFinished: null).ConfigureAwait(false);
+        var quest = player.OpenedNpc!.Definition.Quests.First(q => q.Number == 31);
+
+        player.RecordSolvedQuest(quest);
+        player.RecordSolvedQuest(quest);
+
+        var markers = player.SelectedCharacter!.QuestStates.Where(q => q.Group == PlayerQuestExtensions.GetSolvedMarkerGroup(Group)).ToList();
+        Assert.That(markers, Has.Count.EqualTo(1));
+        Assert.That(markers[0].LastFinishedQuest?.Number, Is.EqualTo(31));
+        Assert.That(markers[0].ActiveQuest, Is.Null);
+        Assert.That(player.GetAvailableQuestsOfOpenedNpc().Select(q => q.Number), Is.EquivalentTo(new short[] { 25, 37 }));
+
+        var (repeatablePlayer, _) = await CreatePlayerAsync(repeatable: true, lastFinished: null).ConfigureAwait(false);
+        repeatablePlayer.RecordSolvedQuest(repeatablePlayer.OpenedNpc!.Definition.Quests.First());
+        Assert.That(repeatablePlayer.SelectedCharacter!.QuestStates, Has.Count.EqualTo(1));
+    }
+
+    private static async ValueTask<(Player Player, CharacterQuestState State)> CreatePlayerAsync(bool repeatable, short? lastFinished, short[]? solved = null)
     {
         var player = await PlayerTestHelper.CreatePlayerAsync(GameContextTestHelper.CreateGameContext()).ConfigureAwait(false);
         var npc = new BasicModel.MonsterDefinition();
@@ -101,7 +153,17 @@ public class QuestForwardOnlyTest
             Group = Group,
             LastFinishedQuest = lastFinished is { } n ? npc.Quests.First(q => q.Number == n) : null,
         };
-        Mock.Get(player.SelectedCharacter!).Setup(c => c.QuestStates).Returns(new List<CharacterQuestState> { state });
+        var states = new List<CharacterQuestState> { state };
+        foreach (var number in solved ?? [])
+        {
+            states.Add(new BasicModel.CharacterQuestState
+            {
+                Group = PlayerQuestExtensions.GetSolvedMarkerGroup(Group),
+                LastFinishedQuest = npc.Quests.First(q => q.Number == number),
+            });
+        }
+
+        Mock.Get(player.SelectedCharacter!).Setup(c => c.QuestStates).Returns(states);
         player.OpenedNpc = new NonPlayerCharacter(null!, npc, null!);
         return (player, state);
     }

@@ -89,7 +89,54 @@ public static class PlayerQuestExtensions
 
         var questStates = player.SelectedCharacter?.QuestStates ?? Enumerable.Empty<CharacterQuestState>();
         var lastFinished = questStates.FirstOrDefault(q => q.Group == quest.Group)?.LastFinishedQuest;
+        if (Equals(lastFinished, quest))
+        {
+            return true;
+        }
+
+        // With a record of the solved quests of the group, exactly those count: a quest skipped earlier (e.g. while
+        // its maximum level kept it out of reach) can still be taken later.
+        var markerGroup = GetSolvedMarkerGroup(quest.Group);
+        var solved = questStates.Where(q => q.Group == markerGroup).Select(q => q.LastFinishedQuest).OfType<QuestDefinition>().ToList();
+        if (solved.Count > 0)
+        {
+            return solved.Any(q => q.Number == quest.Number);
+        }
+
         return lastFinished is not null && quest.Number <= lastFinished.Number;
+    }
+
+    /// <summary>
+    /// Gets the group of the marker states which record each solved quest of <paramref name="group"/>: one
+    /// <see cref="CharacterQuestState"/> per solved quest, with this negative group, the quest as
+    /// <see cref="CharacterQuestState.LastFinishedQuest"/> and no active quest, so nothing else ever reads it.
+    /// </summary>
+    /// <param name="group">The quest group.</param>
+    /// <returns>The group of the marker states.</returns>
+    public static short GetSolvedMarkerGroup(short group) => (short)(-1 - group);
+
+    /// <summary>
+    /// Records that the character solved <paramref name="quest"/> (see <see cref="GetSolvedMarkerGroup"/>).
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="quest">The solved quest.</param>
+    public static void RecordSolvedQuest(this Player player, QuestDefinition quest)
+    {
+        if (quest.Repeatable || player.SelectedCharacter is not { } character)
+        {
+            return;
+        }
+
+        var markerGroup = GetSolvedMarkerGroup(quest.Group);
+        if (character.QuestStates.Any(q => q.Group == markerGroup && q.LastFinishedQuest?.Number == quest.Number))
+        {
+            return;
+        }
+
+        var marker = player.PersistenceContext.CreateNew<CharacterQuestState>();
+        marker.Group = markerGroup;
+        marker.LastFinishedQuest = quest;
+        character.QuestStates.Add(marker);
     }
 
     /// <summary>
