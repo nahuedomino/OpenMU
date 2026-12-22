@@ -49,9 +49,9 @@ public class QuestStartAction
             return;
         }
 
-        if (Equals(questState.LastFinishedQuest, quest) && !quest.Repeatable)
+        if (quest.IsAlreadySolvedBy(player))
         {
-            player.Logger.LogDebug("The quest is not repeatable.");
+            player.Logger.LogDebug("The quest or a later one of its group is already solved, and it is not repeatable.");
             return;
         }
 
