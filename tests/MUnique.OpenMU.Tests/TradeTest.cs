@@ -438,6 +438,62 @@ public class TradeTest
         Assert.That(openedWithoutBackup, Is.Empty);
     }
 
+    /// <summary>
+    /// Tests that a trade request which isn't answered in time is declined, so both players can trade again.
+    /// </summary>
+    [Test]
+    public async ValueTask UnansweredTradeRequestIsDeclinedAsync()
+    {
+        var timeouts = new AnswerTimeouts();
+        var requester = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var partner = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+
+        Assert.That(await new TradeRequestAction(timeouts.Next).RequestTradeAsync(requester, partner).ConfigureAwait(false), Is.True);
+        await timeouts.ElapseAsync(0).ConfigureAwait(false);
+
+        Assert.That(requester.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
+        Assert.That(partner.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
+        Assert.That(await new TradeRequestAction(timeouts.Next).RequestTradeAsync(requester, partner).ConfigureAwait(false), Is.True);
+    }
+
+    /// <summary>
+    /// Tests that the timeout of a request leaves a trade alone which was opened in time.
+    /// </summary>
+    [Test]
+    public async ValueTask AcceptedTradeRequestStaysOpenAfterTheTimeoutAsync()
+    {
+        var timeouts = new AnswerTimeouts();
+        var requester = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var partner = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+
+        await new TradeRequestAction(timeouts.Next).RequestTradeAsync(requester, partner).ConfigureAwait(false);
+        await new TradeAcceptAction().HandleTradeAcceptAsync(partner, true).ConfigureAwait(false);
+        await timeouts.ElapseAsync(0).ConfigureAwait(false);
+
+        Assert.That(requester.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeOpened));
+        Assert.That(partner.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeOpened));
+    }
+
+    /// <summary>
+    /// Tests that the timeout of a declined request doesn't decline a newer request between the same players.
+    /// </summary>
+    [Test]
+    public async ValueTask TimeoutOfAnOlderRequestKeepsTheNewerOneAsync()
+    {
+        var timeouts = new AnswerTimeouts();
+        var requester = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var partner = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+
+        await new TradeRequestAction(timeouts.Next).RequestTradeAsync(requester, partner).ConfigureAwait(false);
+        await new TradeAcceptAction().HandleTradeAcceptAsync(partner, false).ConfigureAwait(false);
+        await new TradeRequestAction(timeouts.Next).RequestTradeAsync(requester, partner).ConfigureAwait(false);
+        await timeouts.ElapseAsync(0).ConfigureAwait(false);
+
+        Assert.That(partner.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeRequested));
+        await timeouts.ElapseAsync(1).ConfigureAwait(false);
+        Assert.That(partner.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
+    }
+
     private async ValueTask<(Player Requester, Player Accepter)> OpenTradeWithMoneyAsync()
     {
         var requester = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
@@ -482,4 +538,33 @@ public class TradeTest
     }
 
     //// TODO: Test fail scenarios
+
+    /// <summary>
+    /// The answer timeouts of trade requests, which elapse when a test says so.
+    /// </summary>
+    private sealed class AnswerTimeouts
+    {
+        private readonly List<TaskCompletionSource> _timeouts = new();
+
+        /// <summary>
+        /// The wait of the next request.
+        /// </summary>
+        public Task Next()
+        {
+            var timeout = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            this._timeouts.Add(timeout);
+            return timeout.Task;
+        }
+
+        /// <summary>
+        /// Lets the time of the request with the given index elapse and waits until its decline is done.
+        /// </summary>
+        public async Task ElapseAsync(int index)
+        {
+            this._timeouts[index].SetResult();
+
+            // The decline runs as a continuation of the wait; give it the time to finish.
+            await Task.Delay(300).ConfigureAwait(false);
+        }
+    }
 }
