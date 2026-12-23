@@ -291,6 +291,24 @@ public class Stats
     public static AttributeDefinition WizardryBaseDmg { get; } = new(new Guid("7F4F3646-33A6-40AC-8DA6-29A0A0F46016"), "Wizardry Base Damage (min and max)", string.Empty);
 
     /// <summary>
+    /// Gets the physical base damage bonus (min and max) which only counts against monsters, not in PvP.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="AggregateType.AddRaw"/> values include:
+    ///     MU Volta Scroll of Wrath.
+    /// </remarks>
+    public static AttributeDefinition PhysicalBaseDmgPvm { get; } = new(new Guid("98C0DCF3-93BB-4968-9ABA-3AF880F7CE61"), "Physical Base Damage (PvM)", "Physical base damage (min and max) which only counts against monsters.");
+
+    /// <summary>
+    /// Gets the wizardry base damage bonus (min and max) which only counts against monsters, not in PvP.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="AggregateType.AddRaw"/> values include:
+    ///     MU Volta Scroll of Wizardry. Like <see cref="WizardryBaseDmg"/>, it is multiplied by <see cref="WizardryAttackDamageIncrease"/>.
+    /// </remarks>
+    public static AttributeDefinition WizardryBaseDmgPvm { get; } = new(new Guid("71813771-54E0-46FF-88F6-C8CAA49D27A0"), "Wizardry Base Damage (PvM)", "Wizardry base damage (min and max) which only counts against monsters.");
+
+    /// <summary>
     /// Gets the staff rise percentage attribute definition.
     /// </summary>
     public static AttributeDefinition StaffRise { get; } = new(new Guid("DB2F48FD-42AB-4204-B863-AFEE138A9D43"), "Staff Rise Percentage", string.Empty);
