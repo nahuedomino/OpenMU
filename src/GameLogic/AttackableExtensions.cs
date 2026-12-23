@@ -118,6 +118,13 @@ public static class AttackableExtensions
         }
 
         attacker.GetBaseDmg(skill, out int baseMinDamage, out int baseMaxDamage, out DamageType damageType);
+        if (!isPvp)
+        {
+            var pvmBonus = attacker.GetBaseDmgPvmBonus(damageType);
+            baseMinDamage += pvmBonus;
+            baseMaxDamage += pvmBonus;
+        }
+
         int dmg;
         if (damageType == DamageType.Physical)
         {
@@ -902,6 +909,23 @@ public static class AttackableExtensions
                 skillMaximumDamage += (int)attackerStats[Stats.BerserkerMaxCurseDmgBonus];
             }
         }
+    }
+
+    /// <summary>
+    /// Gets the base damage bonus which only counts against monsters (e.g. the PvM-only Scrolls of Wrath and Wizardry).
+    /// </summary>
+    /// <param name="attacker">The attacker.</param>
+    /// <param name="damageType">The damage type of the hit.</param>
+    /// <returns>The bonus for the minimum and maximum base damage.</returns>
+    internal static int GetBaseDmgPvmBonus(this IAttacker attacker, DamageType damageType)
+    {
+        var attributes = attacker.Attributes;
+        return damageType switch
+        {
+            DamageType.Physical => (int)attributes[Stats.PhysicalBaseDmgPvm],
+            DamageType.Wizardry => (int)(attributes[Stats.WizardryBaseDmgPvm] * attributes[Stats.WizardryAttackDamageIncrease]),
+            _ => 0,
+        };
     }
 
     /// <summary>
