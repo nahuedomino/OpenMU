@@ -148,6 +148,52 @@ public class CombatHandlerTests
     }
 
     /// <summary>
+    /// Tests that an area skill cast while leveling offline costs its mana, like it does online.
+    /// It used to hit the monsters for free, so offline leveling never spent mana (or mana potions).
+    /// </summary>
+    [Test]
+    public async ValueTask AreaSkill_ConsumesManaOncePerCastAsync()
+    {
+        var (player, handler) = await this.CreateDrainLifeSetupAsync(SkillType.AreaSkillAutomaticHits, manaCost: 10).ConfigureAwait(false);
+        player.Attributes![Stats.CurrentMana] = 50;
+
+        await handler.PerformDrainLifeRecoveryAsync().ConfigureAwait(false);
+
+        Assert.That(player.Attributes[Stats.CurrentMana], Is.EqualTo(40));
+    }
+
+    /// <summary>
+    /// Tests that an area skill is not cast offline without enough mana.
+    /// </summary>
+    [Test]
+    public async ValueTask AreaSkill_NotCastWithoutManaAsync()
+    {
+        var (player, handler) = await this.CreateDrainLifeSetupAsync(SkillType.AreaSkillAutomaticHits, manaCost: 10).ConfigureAwait(false);
+        player.Attributes![Stats.CurrentMana] = 5;
+
+        await handler.PerformDrainLifeRecoveryAsync().ConfigureAwait(false);
+
+        Assert.That(player.Attributes[Stats.CurrentMana], Is.EqualTo(5));
+    }
+
+    /// <summary>
+    /// Tests that a bow without arrows doesn't shoot while leveling offline: online the attack is
+    /// refused without ammunition, offline it used to keep shooting forever.
+    /// </summary>
+    [Test]
+    public async ValueTask Attack_WithoutAmmunition_DoesNothingAsync()
+    {
+        var (player, handler) = await this.CreateDrainLifeSetupAsync(SkillType.AreaSkillAutomaticHits, manaCost: 10).ConfigureAwait(false);
+        player.Attributes![Stats.CurrentMana] = 50;
+        player.Attributes.AddElement(new SimpleElement(1, AggregateType.AddRaw), Stats.AmmunitionConsumptionRate);
+
+        await handler.PerformDrainLifeRecoveryAsync().ConfigureAwait(false);
+
+        // The skill was never cast: its mana is still there.
+        Assert.That(player.Attributes[Stats.CurrentMana], Is.EqualTo(50));
+    }
+
+    /// <summary>
     /// Tests that <see cref="CombatHandler.IsSafeTarget"/> lets a fresh level-1 character engage a
     /// monster a few levels above it: without the level headroom every monster is above the fresh
     /// bot's effective level, so it could never acquire a target and just wandered.
@@ -177,6 +223,29 @@ public class CombatHandlerTests
         var monster = await this.CreateMonsterAsync(default, 30, 2, 2, 5, 300, 28).ConfigureAwait(false);
 
         Assert.That(CombatHandler.IsSafeTarget(player, monster.Definition), Is.False);
+    }
+
+    private async ValueTask<(OfflinePlayer Player, CombatHandler Handler)> CreateDrainLifeSetupAsync(SkillType skillType, int manaCost)
+    {
+        var player = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);
+        player.Position = this._origin;
+        player.Attributes![Stats.CurrentHealth] = 10;
+        player.Attributes[Stats.MaximumHealth] = 100;
+        player.Attributes[Stats.MaximumMana] = 100;
+
+        var monster = await this.CreateMonsterAsync(new Point((byte)(this._origin.X + 1), this._origin.Y)).ConfigureAwait(false);
+        await player.CurrentMap!.AddAsync(monster).ConfigureAwait(false);
+
+        var config = new MuHelperSettings { UseDrainLife = true, HealThresholdPercent = 50, HuntingRange = 10 };
+        var drainSkill = new TestSkill { Number = 214, SkillType = skillType };
+        if (manaCost > 0)
+        {
+            drainSkill.ConsumeRequirements.Add(new AttributeRequirement { Attribute = Stats.CurrentMana, MinimumValue = manaCost });
+        }
+
+        await player.SkillList!.AddLearnedSkillAsync(drainSkill).ConfigureAwait(false);
+        player.HuntingOrigin = this._origin;
+        return (player, new CombatHandler(player, config, new MovementHandler(player, config)));
     }
 
     private async ValueTask<OfflinePlayer> CreateOfflinePlayerAsync()
@@ -235,6 +304,7 @@ public class CombatHandlerTests
         {
             this.Requirements = new List<AttributeRequirement>();
             this.ConsumeRequirements = new List<AttributeRequirement>();
+            this.AttributeRelationships = new List<AttributeRelationship>();
             this.Range = 1;
             this.SkillType = SkillType.DirectHit;
             this.DamageType = DamageType.Curse;
