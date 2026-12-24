@@ -466,6 +466,14 @@ public sealed class CombatHandler
             return;
         }
 
+        // Like an online player, a bow or crossbow needs ammunition for every shot: without it,
+        // the attack doesn't happen (online, AttackActionValidator refuses it).
+        if (this._player.Attributes is { } attributes
+            && attributes[Stats.AmmunitionConsumptionRate] > attributes[Stats.AmmunitionAmount])
+        {
+            return;
+        }
+
         this._player.Rotation = this._player.GetDirectionTo(target);
         this._player.LastAttackUtc = DateTime.UtcNow;
 
@@ -650,6 +658,14 @@ public sealed class CombatHandler
     private async ValueTask ExecuteAreaSkillAttackAsync(IAttackable target, SkillEntry skillEntry, bool isCombo)
     {
         var skill = skillEntry.Skill!;
+
+        // An area skill costs its mana and AG once per cast, like the online AreaSkillAttackAction.
+        // Hitting the monsters directly skipped the cost, so offline leveling never used mana
+        // (and therefore never drank mana potions).
+        if (!await this._player.TryConsumeForSkillAsync(skillEntry).ConfigureAwait(false))
+        {
+            return;
+        }
 
         if (isCombo)
         {
