@@ -49,14 +49,17 @@ internal class AreaSkillAttackHandlerPlugIn : IPacketHandlerPlugIn
             player.SkillHitValidator.TryRegisterAnimation(message.SkillId, message.AnimationCounter);
         }
 
-        await this._attackAction.AttackAsync(player, message.ExtraTargetId, message.SkillId, new Point(message.TargetX, message.TargetY), message.Rotation).ConfigureAwait(false);
+        var performed = await this._attackAction.AttackAsync(player, message.ExtraTargetId, message.SkillId, new Point(message.TargetX, message.TargetY), message.Rotation).ConfigureAwait(false);
 
-        if (message.SkillId == PollutionSkillId)
+        if (performed && message.SkillId == PollutionSkillId)
         {
             var point = new Point(message.TargetX, message.TargetY);
             var extraTargetId = message.ExtraTargetId;
             var rotation = message.Rotation;
+            var castMap = player.CurrentMap;
 
+            // MU Volta: the Lagul hits again every second for 5 seconds. Mana and AG are paid once for the cast,
+            // not for every tick (each tick used to be a full cast and charged them again: 6x the cost).
             _ = Task.Run(async () =>
             {
                 try
@@ -64,7 +67,10 @@ internal class AreaSkillAttackHandlerPlugIn : IPacketHandlerPlugIn
                     for (int i = 1; i <= 5; i++)
                     {
                         await Task.Delay(1000).ConfigureAwait(false);
-                        await this._attackAction.AttackAsync(player, extraTargetId, PollutionSkillId, point, rotation).ConfigureAwait(false);
+                        if (!await this._attackAction.PerformFollowUpHitsAsync(player, extraTargetId, PollutionSkillId, point, rotation, castMap).ConfigureAwait(false))
+                        {
+                            break;
+                        }
                     }
                 }
                 catch (Exception ex)

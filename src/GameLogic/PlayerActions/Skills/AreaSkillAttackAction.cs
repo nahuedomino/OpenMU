@@ -29,29 +29,30 @@ public class AreaSkillAttackAction
     /// <param name="targetAreaCenter">The coordinates of the center of the target area.</param>
     /// <param name="rotation">The rotation in which the player is looking. It's not really relevant for the hitted objects yet, but for some directed skills in the future it might be.</param>
     /// <param name="hitImplicitlyForExplicitSkill">If set to <c>true</c>, hit implicitly for <see cref="SkillType.AreaSkillExplicitHits"/>.</param>
-    public async ValueTask AttackAsync(Player player, ushort extraTargetId, ushort skillId, Point targetAreaCenter, byte rotation, bool hitImplicitlyForExplicitSkill = false)
+    /// <returns><c>true</c> if the skill was performed (and its costs paid); otherwise, <c>false</c>.</returns>
+    public async ValueTask<bool> AttackAsync(Player player, ushort extraTargetId, ushort skillId, Point targetAreaCenter, byte rotation, bool hitImplicitlyForExplicitSkill = false)
     {
         var skillEntry = player.SkillList?.GetSkill(skillId);
         if (skillEntry?.Skill is not { } skill || skill.SkillType == SkillType.PassiveBoost)
         {
-            return;
+            return false;
         }
 
         if (!await AttackActionValidator.CanAttackAsync(player, skill).ConfigureAwait(false))
         {
-            return;
+            return false;
         }
 
         if (!SkillReach.IsAimedPointInReach(player, skill, targetAreaCenter))
         {
             // MU Volta: a skill hitting around the aimed point can't be aimed beyond the caster's reach.
             player.Logger.LogDebug("Aimed point {Point} of {Skill} is out of reach of {Position}", targetAreaCenter, skill.Name, player.Position);
-            return;
+            return false;
         }
 
         if (!await player.TryConsumeForSkillAsync(skillEntry).ConfigureAwait(false))
         {
-            return;
+            return false;
         }
 
         if (skill.SkillType is SkillType.AreaSkillExplicitHits)
@@ -67,6 +68,40 @@ public class AreaSkillAttackAction
             // todo: delayed automatic hits, like evil spirit, flame, triple shot... when hitImplicitlyForExplicitSkill = true.
             await this.PerformAutomaticHitsAsync(player, extraTargetId, targetAreaCenter, skillEntry, skill, rotation).ConfigureAwait(false);
         }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Performs a further round of automatic hits of a skill which was already cast at the specified area,
+    /// e.g. a damage tick of Pollution (the summoned Lagul stays on the ground for a few seconds).
+    /// </summary>
+    /// <remarks>
+    /// MU Volta: the costs (mana and AG) were paid once by <see cref="AttackAsync"/>; a tick doesn't pay them
+    /// again, isn't shown as a new cast and doesn't need the caster to stay in reach of the area.
+    /// It stops when the caster died, left the map of the cast or stands in the safezone.
+    /// </remarks>
+    /// <param name="player">The player.</param>
+    /// <param name="extraTargetId">The extra target identifier of the cast.</param>
+    /// <param name="skillId">The skill identifier.</param>
+    /// <param name="targetAreaCenter">The coordinates of the center of the target area of the cast.</param>
+    /// <param name="rotation">The rotation of the cast.</param>
+    /// <param name="castMap">The map on which the skill was cast.</param>
+    /// <returns><c>true</c> if the hits were performed; otherwise, <c>false</c>.</returns>
+    public async ValueTask<bool> PerformFollowUpHitsAsync(Player player, ushort extraTargetId, ushort skillId, Point targetAreaCenter, byte rotation, GameMap? castMap)
+    {
+        var skillEntry = player.SkillList?.GetSkill(skillId);
+        if (skillEntry?.Skill is not { SkillType: SkillType.AreaSkillAutomaticHits } skill
+            || !player.IsAlive
+            || castMap is null
+            || !ReferenceEquals(player.CurrentMap, castMap)
+            || player.IsAtSafezone())
+        {
+            return false;
+        }
+
+        await this.PerformAutomaticHitsAsync(player, extraTargetId, targetAreaCenter, skillEntry, skill, rotation).ConfigureAwait(false);
+        return true;
     }
 
     private static bool AreaSkillSettingsAreDefault([NotNullWhen(true)] AreaSkillSettings? settings)
