@@ -30,6 +30,35 @@ public static class MarketRules
     public const int PageSize = 20;
 
     /// <summary>
+    /// The group of the price "item" which stands for W Coin, the account's WCoin C. Item groups are 0 to 15, and 0xFF is zen in the packets.
+    /// </summary>
+    public const byte WCoinGroup = Persistence.MarketListingQuery.WCoinPriceGroup;
+
+    /// <summary>
+    /// The name of W Coin in messages.
+    /// </summary>
+    public const string WCoinName = "W Coin";
+
+    /// <summary>
+    /// Gets the price "item" which stands for W Coin, the account's WCoin C.
+    /// </summary>
+    public static (byte Group, short Number) WCoin => (WCoinGroup, 0);
+
+    /// <summary>
+    /// Determines whether the currency is W Coin.
+    /// </summary>
+    /// <param name="currency">The group and number of the price item; <c>null</c> for zen.</param>
+    /// <returns><c>true</c> for W Coin.</returns>
+    public static bool IsWCoin((byte Group, short Number)? currency) => currency is { Group: WCoinGroup };
+
+    /// <summary>
+    /// Determines whether the currency is W Coin.
+    /// </summary>
+    /// <param name="group">The group of the price item; <c>null</c> for zen.</param>
+    /// <returns><c>true</c> for W Coin.</returns>
+    public static bool IsWCoin(byte? group) => group == WCoinGroup;
+
+    /// <summary>
     /// Calculates the listing fee in zen.
     /// </summary>
     /// <param name="configuration">The configuration.</param>
@@ -73,6 +102,36 @@ public static class MarketRules
     }
 
     /// <summary>
+    /// Calculates the sales tax of a price in the currency, rounded down. W Coin prices have their own tax.
+    /// </summary>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="price">The price.</param>
+    /// <param name="currency">The group and number of the price item; <c>null</c> for zen.</param>
+    /// <returns>The tax.</returns>
+    public static int CalculateTax(GlobalMarketConfiguration configuration, int price, (byte Group, short Number)? currency)
+    {
+        if (!IsWCoin(currency))
+        {
+            return CalculateTax(configuration, price);
+        }
+
+        var percent = Math.Clamp(configuration.WCoinSalesTaxPercent, 0, 100);
+        return (int)((long)price * percent / 100);
+    }
+
+    /// <summary>
+    /// Calculates what the seller receives of a price in the currency.
+    /// </summary>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="price">The price.</param>
+    /// <param name="currency">The group and number of the price item; <c>null</c> for zen.</param>
+    /// <returns>The price without the tax.</returns>
+    public static int CalculatePayout(GlobalMarketConfiguration configuration, int price, (byte Group, short Number)? currency)
+    {
+        return price - CalculateTax(configuration, price, currency);
+    }
+
+    /// <summary>
     /// Parses the configured price items.
     /// </summary>
     /// <param name="configuration">The configuration.</param>
@@ -104,6 +163,16 @@ public static class MarketRules
     /// <returns><see cref="MarketResult.Success"/>, if the price is allowed.</returns>
     public static MarketResult CheckPrice(GlobalMarketConfiguration configuration, int price, (byte Group, short Number)? priceItem, int maximumZen)
     {
+        if (IsWCoin(priceItem))
+        {
+            if (!configuration.IsWCoinAllowed)
+            {
+                return MarketResult.CurrencyNotAllowed;
+            }
+
+            return price >= Math.Max(1, configuration.MinimumWCoinPrice) && price <= configuration.MaximumWCoinPrice ? MarketResult.Success : MarketResult.InvalidPrice;
+        }
+
         if (priceItem is { } item)
         {
             if (!ParsePriceItems(configuration).Contains(item))

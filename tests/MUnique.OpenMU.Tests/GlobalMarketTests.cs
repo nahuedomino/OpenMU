@@ -106,6 +106,24 @@ public class GlobalMarketTests
     }
 
     /// <summary>
+    /// W Coin prices: only when allowed, within their limits, with their own tax.
+    /// </summary>
+    [Test]
+    public void WCoinPriceChecks()
+    {
+        var configuration = new GlobalMarketConfiguration();
+        Assert.That(MarketRules.CheckPrice(configuration, 100, MarketRules.WCoin, 2_000_000_000), Is.EqualTo(MarketResult.CurrencyNotAllowed), "off by default");
+        configuration.IsWCoinAllowed = true;
+        Assert.That(MarketRules.CheckPrice(configuration, 100, MarketRules.WCoin, 2_000_000_000), Is.EqualTo(MarketResult.Success));
+        Assert.That(MarketRules.CheckPrice(configuration, 9, MarketRules.WCoin, 2_000_000_000), Is.EqualTo(MarketResult.InvalidPrice), "below the minimum of 10");
+        Assert.That(MarketRules.CheckPrice(configuration, 100_001, MarketRules.WCoin, 2_000_000_000), Is.EqualTo(MarketResult.InvalidPrice), "above the maximum");
+        Assert.That(MarketRules.CheckPrice(configuration, 100, MarketRules.WCoin, 1_000_000, null, 2_000_000_000), Is.EqualTo(MarketResult.Success), "W Coin + zen");
+        Assert.That(MarketRules.CalculateListingFee(configuration, 100, MarketRules.WCoin, 0, null), Is.EqualTo(10_000), "the minimum fee in zen");
+        Assert.That(MarketRules.CalculatePayout(configuration, 1_009, MarketRules.WCoin), Is.EqualTo(909), "10 %, rounded down");
+        Assert.That(MarketRules.CalculatePayout(configuration, 1_009, null), Is.EqualTo(959), "zen keeps 5 %");
+    }
+
+    /// <summary>
     /// Jewels are paid out in bundles of 30, 20 and 10 first.
     /// </summary>
     [Test]
@@ -332,6 +350,53 @@ public class GlobalMarketTests
     }
 
     /// <summary>
+    /// A W Coin price takes the W Coin of the buyer's account; the seller collects 90 % into the account.
+    /// </summary>
+    [Test]
+    public async Task BuyWithWCoinAsync()
+    {
+        var seller = await this.CreatePlayerAsync("Seller", 1_000_000).ConfigureAwait(false);
+        var buyer = await this.CreatePlayerAsync("Buyer", 0).ConfigureAwait(false);
+        var slot = await this.AddItemAsync(seller, this._sword).ConfigureAwait(false);
+        Assert.That(await this._actions.ListItemAsync(seller, slot, 500, MarketRules.WCoin, []).ConfigureAwait(false), Is.EqualTo(MarketResult.CurrencyNotAllowed), "off by default");
+
+        this._configuration.IsWCoinAllowed = true;
+        Assert.That(await this._actions.ListItemAsync(seller, slot, 500, MarketRules.WCoin, []).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+        Assert.That(seller.Money, Is.EqualTo(1_000_000 - 10_000));
+        var listing = (await this.SearchActiveAsync(buyer).ConfigureAwait(false)).Single();
+        Assert.That(listing.PriceItemGroup, Is.EqualTo(MarketRules.WCoinGroup));
+        var context = buyer.PersistenceContext;
+        Assert.That(await context.CountMarketListingsAsync(new MarketListingQuery(MarketListingStatus.Active) { PriceKind = MarketPriceKind.WCoin }).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await context.CountMarketListingsAsync(new MarketListingQuery(MarketListingStatus.Active) { PriceKind = MarketPriceKind.Item }).ConfigureAwait(false), Is.EqualTo(0), "W Coin isn't an item price");
+        Assert.That(await context.CountMarketListingsAsync(new MarketListingQuery(MarketListingStatus.Active) { PriceKind = MarketPriceKind.Zen }).ConfigureAwait(false), Is.EqualTo(0));
+
+        buyer.Account!.WCoinC = 499;
+        Assert.That(await this._actions.BuyAsync(buyer, listing.Id, 500).ConfigureAwait(false), Is.EqualTo(MarketResult.NotEnoughWCoin));
+        Assert.That(buyer.Account.WCoinC, Is.EqualTo(499));
+
+        buyer.Account.WCoinC = 700;
+        Assert.That(await this._actions.BuyAsync(buyer, listing.Id, 500).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+        Assert.That(buyer.Account.WCoinC, Is.EqualTo(200));
+        Mock.Get(seller.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Verify(p => p.ShowMessageAsync("Global Market: your Kris was sold for 500 W Coin. Collect 450 W Coin from Julia, the market clerk.", MessageType.BlueNormal), Times.Once);
+
+        seller.Account!.WCoinC = 30;
+        Assert.That(await this._actions.CollectAsync(seller).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+        Assert.That(seller.Account.WCoinC, Is.EqualTo(480));
+        Assert.That(seller.Money, Is.EqualTo(990_000), "no zen");
+        Assert.That(seller.Inventory!.Items, Is.Empty, "no items");
+        Assert.That(await this._actions.CollectAsync(seller).ConfigureAwait(false), Is.EqualTo(MarketResult.NothingToCollect));
+
+        // Switched off later: open W Coin listings can't be bought anymore.
+        var slot2 = await this.AddItemAsync(seller, this._sword).ConfigureAwait(false);
+        Assert.That(await this._actions.ListItemAsync(seller, slot2, 100, MarketRules.WCoin, []).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+        this._configuration.IsWCoinAllowed = false;
+        var second = (await this.SearchActiveAsync(buyer).ConfigureAwait(false)).Single();
+        Assert.That(await this._actions.BuyAsync(buyer, second.Id, 100).ConfigureAwait(false), Is.EqualTo(MarketResult.CurrencyNotAllowed));
+        Assert.That(buyer.Account.WCoinC, Is.EqualTo(200));
+    }
+
+    /// <summary>
     /// A cancelled listing returns the item to the collection box; only the seller can cancel it.
     /// </summary>
     [Test]
@@ -422,7 +487,7 @@ public class GlobalMarketTests
         var context = seller.PersistenceContext;
         Assert.That(await context.CountMarketListingsAsync(new MarketListingQuery(MarketListingStatus.Active) { NameContains = "kri" }).ConfigureAwait(false), Is.EqualTo(1));
         Assert.That(await context.CountMarketListingsAsync(new MarketListingQuery(MarketListingStatus.Active) { ItemGroups = [14] }).ConfigureAwait(false), Is.EqualTo(1));
-        Assert.That(await context.CountMarketListingsAsync(new MarketListingQuery(MarketListingStatus.Active) { OnlyZenPrices = false }).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await context.CountMarketListingsAsync(new MarketListingQuery(MarketListingStatus.Active) { PriceKind = MarketPriceKind.Item }).ConfigureAwait(false), Is.EqualTo(1));
         var sorted = await context.SearchMarketListingsAsync(new MarketListingQuery(MarketListingStatus.Active) { Sort = MarketListingSort.PriceAscending }).ConfigureAwait(false);
         Assert.That(sorted.Select(l => l.ItemName), Is.EqualTo(new[] { "Kris", "Jewel of Bless" }), "zen prices first");
     }
@@ -444,7 +509,7 @@ public class GlobalMarketTests
 
     private async ValueTask<IReadOnlyList<MarketListing>> SearchActiveAsync(Player player, bool? onlyZen = null)
     {
-        return await player.PersistenceContext.SearchMarketListingsAsync(new MarketListingQuery(MarketListingStatus.Active) { OnlyZenPrices = onlyZen }).ConfigureAwait(false);
+        return await player.PersistenceContext.SearchMarketListingsAsync(new MarketListingQuery(MarketListingStatus.Active) { PriceKind = onlyZen switch { true => MarketPriceKind.Zen, false => MarketPriceKind.Item, null => null } }).ConfigureAwait(false);
     }
 
     private async ValueTask<Player> CreatePlayerAsync(string name, int money, bool atClerk = true)

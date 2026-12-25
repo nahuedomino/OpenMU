@@ -30,6 +30,27 @@ public class GlobalMarketConfiguration
     public int SalesTaxPercent { get; set; } = 5;
 
     /// <summary>
+    /// Gets or sets a value indicating whether items can be sold for W Coin (the account's WCoin C).
+    /// </summary>
+    public bool IsWCoinAllowed { get; set; }
+
+    /// <summary>
+    /// Gets or sets the sales tax for W Coin prices in percent, which is taken from the payment for the seller, rounded down.
+    /// The tax isn't paid to anyone, so it takes W Coin out of the game.
+    /// </summary>
+    public int WCoinSalesTaxPercent { get; set; } = 10;
+
+    /// <summary>
+    /// Gets or sets the minimum W Coin price.
+    /// </summary>
+    public int MinimumWCoinPrice { get; set; } = 10;
+
+    /// <summary>
+    /// Gets or sets the maximum W Coin price.
+    /// </summary>
+    public int MaximumWCoinPrice { get; set; } = 100_000;
+
+    /// <summary>
     /// Gets or sets how long a listing lasts, in hours.
     /// </summary>
     public int ListingDurationHours { get; set; } = 72;

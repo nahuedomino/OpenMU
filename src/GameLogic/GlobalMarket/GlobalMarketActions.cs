@@ -7,6 +7,7 @@ namespace MUnique.OpenMU.GameLogic.GlobalMarket;
 using MUnique.OpenMU.GameLogic.PlugIns.ChatCommands;
 
 using MUnique.OpenMU.DataModel.Configuration.Items;
+using MUnique.OpenMU.GameLogic.CashShop;
 using MUnique.OpenMU.GameLogic.PlayerShopCurrencies;
 using MUnique.OpenMU.GameLogic.Views.GlobalMarket;
 using MUnique.OpenMU.GameLogic.Views.Inventory;
@@ -347,6 +348,11 @@ public class GlobalMarketActions
 
     private static string? GetName(IGameContext gameContext, (byte Group, short Number)? priceItem)
     {
+        if (MarketRules.IsWCoin(priceItem))
+        {
+            return MarketRules.WCoinName;
+        }
+
         return priceItem is { } p ? FindDefinition(gameContext, p.Group, p.Number)?.Name.ValueInNeutralLanguage : null;
     }
 
@@ -411,8 +417,8 @@ public class GlobalMarketActions
             return priceCheck;
         }
 
-        if ((priceItem is { } currency && FindDefinition(player.GameContext, currency.Group, currency.Number) is null)
-            || (secondPriceItem is { } secondCurrency && FindDefinition(player.GameContext, secondCurrency.Group, secondCurrency.Number) is null))
+        if ((priceItem is { } currency && !MarketRules.IsWCoin(currency) && FindDefinition(player.GameContext, currency.Group, currency.Number) is null)
+            || (secondPriceItem is { } secondCurrency && !MarketRules.IsWCoin(secondCurrency) && FindDefinition(player.GameContext, secondCurrency.Group, secondCurrency.Number) is null))
         {
             return MarketResult.CurrencyNotAllowed;
         }
@@ -497,6 +503,12 @@ public class GlobalMarketActions
             return MarketResult.Busy;
         }
 
+        if (configuration.IsWCoinAllowed)
+        {
+            // Coins bought on the website wait as grants; apply them first, so that they can pay a W Coin price.
+            await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
+        }
+
         using var listingLock = await MarketListingLocks.LockAsync(listingId).ConfigureAwait(false);
         if (MarketListingLocks.IsClaimed(listingId))
         {
@@ -529,8 +541,8 @@ public class GlobalMarketActions
             }
 
             var now = DateTime.UtcNow;
-            var payout = MarketRules.CalculatePayout(configuration, listing.Price);
-            var secondPayout = listing.SecondPrice > 0 ? MarketRules.CalculatePayout(configuration, listing.SecondPrice) : 0;
+            var payout = MarketRules.CalculatePayout(configuration, listing.Price, GetPriceItem(listing));
+            var secondPayout = listing.SecondPrice > 0 ? MarketRules.CalculatePayout(configuration, listing.SecondPrice, GetSecondPriceItem(listing)) : 0;
             listing.Status = MarketListingStatus.Bought;
             listing.BuyerAccountId = account.GetId();
             listing.BuyerCharacterName = character.Name;
@@ -622,7 +634,12 @@ public class GlobalMarketActions
             return MarketResult.PriceChanged;
         }
 
-        if (GetPriceParts(listing).Any(part => part.Item is { } item && FindDefinition(player.GameContext, item.Group, item.Number) is null))
+        if (GetPriceParts(listing).Any(part => part.Item is { } item && MarketRules.IsWCoin(item) && GlobalMarketFeaturePlugIn.GetActiveConfiguration(player.GameContext) is not { IsWCoinAllowed: true }))
+        {
+            return MarketResult.CurrencyNotAllowed;
+        }
+
+        if (GetPriceParts(listing).Any(part => part.Item is { } item && !MarketRules.IsWCoin(item) && FindDefinition(player.GameContext, item.Group, item.Number) is null))
         {
             return MarketResult.CurrencyNotAllowed;
         }
@@ -640,10 +657,16 @@ public class GlobalMarketActions
             return (MarketResult.NotEnoughZen, []);
         }
 
+        var wCoin = parts.Where(part => MarketRules.IsWCoin(part.Item)).Sum(part => (long)part.Amount);
+        if (wCoin > 0 && (player.Account is not { } buyerAccount || buyerAccount.WCoinC < wCoin))
+        {
+            return (MarketResult.NotEnoughWCoin, []);
+        }
+
         var selectedItems = new List<Item>();
         foreach (var (amount, currency) in parts)
         {
-            if (currency is not { } c)
+            if (currency is not { } c || MarketRules.IsWCoin(c))
             {
                 continue;
             }
@@ -666,6 +689,12 @@ public class GlobalMarketActions
         if (zen > 0 && !player.TryRemoveMoney((int)zen))
         {
             return (MarketResult.NotEnoughZen, []);
+        }
+
+        if (wCoin > 0)
+        {
+            // Checked above; the persistence lock of the player is held, so nothing else changed the balance.
+            player.Account!.WCoinC -= (int)wCoin;
         }
 
         var paymentItems = new List<(Item Item, byte Slot)>();
@@ -796,10 +825,17 @@ public class GlobalMarketActions
         var collectedListings = new List<MarketListing>();
         var complete = true;
 
+        long collectedWCoin = 0;
         foreach (var credit in credits)
         {
             int collected;
-            if (credit.CurrencyItemGroup is not { } group || credit.CurrencyItemNumber is not { } number)
+            if (MarketRules.IsWCoin(credit.CurrencyItemGroup))
+            {
+                collected = (int)Math.Min(credit.Amount, Math.Max(0, int.MaxValue - (long)account.WCoinC));
+                account.WCoinC += collected;
+                collectedWCoin += collected;
+            }
+            else if (credit.CurrencyItemGroup is not { } group || credit.CurrencyItemNumber is not { } number)
             {
                 collected = (int)Math.Min(credit.Amount, Math.Max(0, maximumZen - player.Money));
                 player.Money += collected;
@@ -861,7 +897,7 @@ public class GlobalMarketActions
         }
 
         var collectedZen = (long)player.Money - previousMoney;
-        if (collectedZen == 0 && newItems.Count == 0 && collectedListings.Count == 0)
+        if (collectedZen == 0 && collectedWCoin == 0 && newItems.Count == 0 && collectedListings.Count == 0)
         {
             context.ForgetMarketEntities(credits);
             return MarketResult.InventoryFull;
@@ -878,7 +914,7 @@ public class GlobalMarketActions
             player.Logger.LogError("Global market: the collection of {player} wasn't saved yet: {zen} zen, {items} items.", player, collectedZen, newItems.Count);
         }
 
-        player.Logger.LogInformation("Global market: {player} collected {zen} zen and {items} items.", player, collectedZen, newItems.Count);
+        player.Logger.LogInformation("Global market: {player} collected {zen} zen, {wCoin} W Coin and {items} items.", player, collectedZen, collectedWCoin, newItems.Count);
         foreach (var item in newItems)
         {
             await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);

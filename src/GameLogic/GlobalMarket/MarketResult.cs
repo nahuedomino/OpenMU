@@ -113,4 +113,9 @@ public enum MarketResult : byte
     /// An unexpected error, e.g. the database wasn't reachable.
     /// </summary>
     Failed = 20,
+
+    /// <summary>
+    /// The buyer doesn't have enough W Coin.
+    /// </summary>
+    NotEnoughWCoin = 21,
 }
