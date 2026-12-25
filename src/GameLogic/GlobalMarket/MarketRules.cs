@@ -423,7 +423,7 @@ public static class MarketRules
     public static string GetSoldMessage(string itemName, string priceText, string payoutText, CultureInfo culture)
     {
         return IsSpanish(culture)
-            ? $"Mercado Global: se vendió tu {itemName} por {priceText}. Cobrá {payoutText} con Julia, la encargada del mercado."
+            ? $"Mercado Global: se vendió tu {itemName} por {priceText}. Cobra {payoutText} con Julia, la encargada del mercado."
             : $"Global Market: your {itemName} was sold for {priceText}. Collect {payoutText} from Julia, the market clerk.";
     }
 
@@ -438,8 +438,8 @@ public static class MarketRules
         if (IsSpanish(culture))
         {
             return sales == 1
-                ? "Mercado Global: vendiste 1 objeto. Cobralo con Julia, la encargada del mercado."
-                : $"Mercado Global: vendiste {sales} objetos. Cobralos con Julia, la encargada del mercado.";
+                ? "Mercado Global: vendiste 1 objeto. Cóbralo con Julia, la encargada del mercado."
+                : $"Mercado Global: vendiste {sales} objetos. Cóbralos con Julia, la encargada del mercado.";
         }
 
         return sales == 1
@@ -458,8 +458,8 @@ public static class MarketRules
         if (IsSpanish(culture))
         {
             return items == 1
-                ? "Mercado Global: tenés 1 objeto comprado para retirar con Julia, la encargada del mercado."
-                : $"Mercado Global: tenés {items} objetos comprados para retirar con Julia, la encargada del mercado.";
+                ? "Mercado Global: tienes 1 objeto comprado para retirar con Julia, la encargada del mercado."
+                : $"Mercado Global: tienes {items} objetos comprados para retirar con Julia, la encargada del mercado.";
         }
 
         return items == 1

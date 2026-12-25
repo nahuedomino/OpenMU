@@ -539,8 +539,8 @@ public class GlobalMarketTests
         var spanish = System.Globalization.CultureInfo.GetCultureInfo("es");
         Assert.That(
             MarketRules.GetSoldMessage("Kris", 1_000, 950, "Jewel of Bless", spanish),
-            Is.EqualTo("Mercado Global: se vendió tu Kris por 1.000 Jewel of Bless. Cobrá 950 Jewel of Bless con Julia, la encargada del mercado."));
-        Assert.That(MarketRules.GetUncollectedSalesMessage(3, spanish), Is.EqualTo("Mercado Global: vendiste 3 objetos. Cobralos con Julia, la encargada del mercado."));
+            Is.EqualTo("Mercado Global: se vendió tu Kris por 1.000 Jewel of Bless. Cobra 950 Jewel of Bless con Julia, la encargada del mercado."));
+        Assert.That(MarketRules.GetUncollectedSalesMessage(3, spanish), Is.EqualTo("Mercado Global: vendiste 3 objetos. Cóbralos con Julia, la encargada del mercado."));
     }
 
     /// <summary>
