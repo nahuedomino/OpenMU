@@ -178,7 +178,7 @@ public interface IMuHelperSettings
 
     /// <summary>
     /// Gets a value indicating whether to drink a mana potion when mana runs low, so casters can keep
-    /// casting. There is no client-side MU Helper setting for this; it is used by server-side bots.
+    /// casting. There is no client-side MU Helper setting for this: for players, it follows <see cref="UseHealPotion"/>.
     /// </summary>
     bool UseManaPotion { get; }
 
