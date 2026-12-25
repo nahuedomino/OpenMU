@@ -164,8 +164,11 @@ public sealed class MuHelperSettings : IMuHelperSettings
     public bool AutoSelectBuffs => false;
 
     /// <inheritdoc />
-    /// <remarks>The client-side MU Helper has no mana potion setting; this only exists for server-side bots.</remarks>
-    public bool UseManaPotion => false;
+    /// <remarks>
+    /// MU Volta: the client-side MU Helper has no mana potion setting, so its potion setting decides for both:
+    /// offline, nobody drinks for the player, and casters ran out of mana while their mana potions stayed in the bag.
+    /// </remarks>
+    public bool UseManaPotion => this.UseHealPotion;
 
     /// <inheritdoc />
     /// <remarks>A human picked their hunting spot deliberately, so their offline session fights whatever is there.</remarks>

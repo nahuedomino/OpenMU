@@ -79,6 +79,18 @@ public class HealingHandlerTests
     }
 
     /// <summary>
+    /// The client's MU Helper has no mana potion setting: a player's offline session drinks mana potions
+    /// when the potion setting is on, like the HP potions.
+    /// </summary>
+    /// <param name="useHealPotion">The potion setting of the client's MU Helper.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void PlayersDrinkManaPotionsWithThePotionSetting(bool useHealPotion)
+    {
+        Assert.That(new MuHelperSettings { UseHealPotion = useHealPotion }.UseManaPotion, Is.EqualTo(useHealPotion));
+    }
+
+    /// <summary>
     /// Tests that the elf heals her health with Heal, even when Recovery (which restores the shield only)
     /// comes first in her skill list. Picking Recovery made her cast it on herself on every tick.
     /// </summary>
