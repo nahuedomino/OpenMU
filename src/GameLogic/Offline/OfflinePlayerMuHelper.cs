@@ -31,6 +31,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     private readonly ZenConsumptionHandler _zenHandler;
     private readonly HealingHandler _healingHandler;
     private readonly PetHandler _petHandler;
+    private readonly AmmunitionHandler _ammunitionHandler;
     private readonly CancellationTokenSource _cts = new();
     private readonly EventHandler<DeathInformation> _deathHandler;
     private readonly PeriodicTimer _timer = new(TimeSpan.FromMilliseconds(500));
@@ -56,6 +57,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         this._repairHandler = new RepairHandler(player, config);
         this._zenHandler = new ZenConsumptionHandler(player);
         this._petHandler = new PetHandler(player, config);
+        this._ammunitionHandler = new AmmunitionHandler(player);
 
         if (config is null)
         {
@@ -218,6 +220,8 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             return;
         }
 
+        // MU Volta: put the next arrow or bolt stack into the hand when the equipped one ran out.
+        await this._ammunitionHandler.RefillAsync().ConfigureAwait(false);
         await this._combatHandler.PerformAttackAsync().ConfigureAwait(false);
     }
 
