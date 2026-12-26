@@ -32,7 +32,7 @@ public static class GlobalMarketPackets
     /// <summary>Opens the market window from anywhere (browse and buy). No payload.</summary>
     public const byte RequestOpen = 0x01;
 
-    /// <summary>Searches: page (2), sort (1), group mask (2), class (1, 0xFF = any), min required level (2), max required level (2, 0 = none), min item level (1), flags (1), currency (1: 0 any, 1 zen, 2 items), name length (1), name (ASCII).</summary>
+    /// <summary>Searches: page (2), sort (1), group mask (2), class (1, 0xFF = any), min required level (2), max required level (2, 0 = none), min item level (1), flags (1), currency (1: 0 any, 1 zen, 2 items, 3 W Coin), name length (1), name (ASCII).</summary>
     public const byte RequestBrowse = 0x02;
 
     /// <summary>Lists an item: inventory slot (1), price (4), price item group (1, 0xFF = zen), price item number (2),
@@ -65,7 +65,7 @@ public static class GlobalMarketPackets
     /// <summary>Flag of the open response: the player can list items here.</summary>
     public const byte OpenFlagCanList = 0x02;
 
-    /// <summary>The window opens: at clerk (1), fee percent (1), minimum fee (4), tax percent (1), duration hours (2), maximum listings (1), price item count (1), price items (group 1, number 2).</summary>
+    /// <summary>The window opens: at clerk (1), fee percent (1), minimum fee (4), tax percent (1), duration hours (2), maximum listings (1), price item count (1), price items (group 1, number 2), W Coin allowed (1), W Coin tax percent (1), minimum W Coin price (4), maximum W Coin price (4).</summary>
     public const byte ResponseOpen = 0x06;
 
     /// <summary>A page: page (2), total count (4), row count (1), rows, own marks (1 per row), second prices (7 per row).</summary>
@@ -172,10 +172,11 @@ public static class GlobalMarketPackets
             OnlyLuck = flags.HasFlag(SearchFlags.Luck),
             OnlySkill = flags.HasFlag(SearchFlags.Skill),
             NameContains = name.Length == 0 ? null : name,
-            OnlyZenPrices = currency switch
+            PriceKind = currency switch
             {
-                1 => true,
-                2 => false,
+                1 => MarketPriceKind.Zen,
+                2 => MarketPriceKind.Item,
+                3 => MarketPriceKind.WCoin,
                 _ => null,
             },
         };
@@ -206,6 +207,12 @@ public static class GlobalMarketPackets
             body.Add(group);
             AddUInt16(body, (ushort)number);
         }
+
+        // W Coin, after the price items, so that older clients don't read it.
+        body.Add((byte)(configuration.IsWCoinAllowed ? 1 : 0));
+        body.Add((byte)Math.Clamp(configuration.WCoinSalesTaxPercent, 0, 100));
+        AddInt32(body, configuration.MinimumWCoinPrice);
+        AddInt32(body, configuration.MaximumWCoinPrice);
 
         return Finish(ResponseOpen, body);
     }

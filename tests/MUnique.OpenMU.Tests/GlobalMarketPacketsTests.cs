@@ -35,7 +35,7 @@ public class GlobalMarketPacketsTests
         Assert.That(query.OnlyExcellent, Is.True);
         Assert.That(query.OnlyLuck, Is.True);
         Assert.That(query.OnlyAncient, Is.False);
-        Assert.That(query.OnlyZenPrices, Is.True);
+        Assert.That(query.PriceKind, Is.EqualTo(MarketPriceKind.Zen));
         Assert.That(query.NameContains, Is.EqualTo("kris"));
         Assert.That(query.Status, Is.EqualTo(MarketListingStatus.Active));
     }
@@ -54,7 +54,7 @@ public class GlobalMarketPacketsTests
         Assert.That(query.MinimumRequiredLevel, Is.Null);
         Assert.That(query.MaximumRequiredLevel, Is.Null);
         Assert.That(query.NameContains, Is.Null);
-        Assert.That(query.OnlyZenPrices, Is.Null);
+        Assert.That(query.PriceKind, Is.Null);
         Assert.That(GlobalMarketPackets.TryParseBrowse(payload.AsSpan(0, 13), out _, out _), Is.False, "too short");
     }
 
@@ -130,7 +130,25 @@ public class GlobalMarketPacketsTests
         Assert.That(BinaryPrimitives.ReadUInt16LittleEndian(packet.AsSpan(12)), Is.EqualTo(72));
         Assert.That(packet[14], Is.EqualTo(10));
         Assert.That(packet[15], Is.EqualTo(5), "price items");
-        Assert.That(packet.Length, Is.EqualTo(16 + (5 * 3)));
+        var wCoin = 16 + (5 * 3);
+        Assert.That(packet[wCoin], Is.EqualTo(0), "W Coin not allowed by default");
+        Assert.That(packet[wCoin + 1], Is.EqualTo(10), "W Coin tax percent");
+        Assert.That(BinaryPrimitives.ReadInt32LittleEndian(packet.AsSpan(wCoin + 2)), Is.EqualTo(10));
+        Assert.That(BinaryPrimitives.ReadInt32LittleEndian(packet.AsSpan(wCoin + 6)), Is.EqualTo(100_000));
+        Assert.That(packet.Length, Is.EqualTo(wCoin + 10));
+        Assert.That(GlobalMarketPackets.WriteOpen(true, new GlobalMarketConfiguration { IsWCoinAllowed = true })[wCoin], Is.EqualTo(1));
+    }
+
+    /// <summary>
+    /// The currency filter 3 searches W Coin prices.
+    /// </summary>
+    [Test]
+    public void ParseBrowseWCoin()
+    {
+        byte[] payload = [0, 0, 0, 0, 0, 0xFF, 0, 0, 0, 0, 0, 0, 3, 0];
+
+        Assert.That(GlobalMarketPackets.TryParseBrowse(payload, out var query, out _), Is.True);
+        Assert.That(query.PriceKind, Is.EqualTo(MarketPriceKind.WCoin));
     }
 
     /// <summary>

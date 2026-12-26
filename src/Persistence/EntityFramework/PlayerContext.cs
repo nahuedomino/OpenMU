@@ -862,11 +862,19 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
             listings = listings.Where(listing => EF.Functions.ILike(listing.ItemName, pattern));
         }
 
-        if (query.OnlyZenPrices is { } onlyZen)
+        switch (query.PriceKind)
         {
-            listings = onlyZen
-                ? listings.Where(listing => listing.PriceItemGroup == null)
-                : listings.Where(listing => listing.PriceItemGroup != null);
+            case MarketPriceKind.Zen:
+                listings = listings.Where(listing => listing.PriceItemGroup == null);
+                break;
+            case MarketPriceKind.Item:
+                listings = listings.Where(listing => listing.PriceItemGroup != null && listing.PriceItemGroup != MarketListingQuery.WCoinPriceGroup);
+                break;
+            case MarketPriceKind.WCoin:
+                listings = listings.Where(listing => listing.PriceItemGroup == MarketListingQuery.WCoinPriceGroup);
+                break;
+            default:
+                break;
         }
 
         if (query.ExpiresBefore is { } before)

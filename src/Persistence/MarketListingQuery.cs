@@ -9,6 +9,27 @@ using MUnique.OpenMU.DataModel.Entities;
 /// <summary>
 /// The sort order of a <see cref="MarketListingQuery"/>.
 /// </summary>
+public enum MarketPriceKind
+{
+    /// <summary>
+    /// Zen.
+    /// </summary>
+    Zen,
+
+    /// <summary>
+    /// Pieces of an item, e.g. jewels.
+    /// </summary>
+    Item,
+
+    /// <summary>
+    /// W Coin, the account's WCoin C.
+    /// </summary>
+    WCoin,
+}
+
+/// <summary>
+/// The sort order of a search for market listings.
+/// </summary>
 public enum MarketListingSort
 {
     /// <summary>
@@ -35,6 +56,11 @@ public enum MarketListingSort
 /// <param name="Take">The maximum number of listings.</param>
 public sealed record MarketListingQuery(MarketListingStatus Status, int Skip = 0, int Take = 20)
 {
+    /// <summary>
+    /// The <see cref="MarketListing.PriceItemGroup"/> of W Coin prices. Item groups are 0 to 15.
+    /// </summary>
+    public const byte WCoinPriceGroup = 0xFE;
+
     /// <summary>
     /// Gets the identifier of the seller's account.
     /// </summary>
@@ -106,10 +132,9 @@ public sealed record MarketListingQuery(MarketListingStatus Status, int Skip = 0
     public string? NameContains { get; init; }
 
     /// <summary>
-    /// Gets a value indicating whether only listings in zen only (<c>true</c>) or only listings with a price item part (<c>false</c>) are searched.
-    /// A price of a jewel and zen has the jewel as its first part, so it counts as a price in items.
+    /// Gets the kind of the first part of the price; <c>null</c> for any.
     /// </summary>
-    public bool? OnlyZenPrices { get; init; }
+    public MarketPriceKind? PriceKind { get; init; }
 
     /// <summary>
     /// Gets the sort order.
@@ -120,6 +145,18 @@ public sealed record MarketListingQuery(MarketListingStatus Status, int Skip = 0
     /// Gets the listings which expire before this time (UTC).
     /// </summary>
     public DateTime? ExpiresBefore { get; init; }
+
+    /// <summary>
+    /// Gets the kind of the first part of the price of the listing.
+    /// </summary>
+    /// <param name="listing">The listing.</param>
+    /// <returns>The kind.</returns>
+    public static MarketPriceKind GetPriceKind(MarketListing listing) => listing.PriceItemGroup switch
+    {
+        null => MarketPriceKind.Zen,
+        WCoinPriceGroup => MarketPriceKind.WCoin,
+        _ => MarketPriceKind.Item,
+    };
 
     /// <summary>
     /// Determines whether the listing matches the filters of this query, without paging.
@@ -144,7 +181,7 @@ public sealed record MarketListingQuery(MarketListingStatus Status, int Skip = 0
                && (!this.OnlyLuck || listing.HasLuck)
                && (!this.OnlySkill || listing.HasSkill)
                && (string.IsNullOrWhiteSpace(this.NameContains) || listing.ItemName.Contains(this.NameContains.Trim(), StringComparison.OrdinalIgnoreCase))
-               && (this.OnlyZenPrices is not { } onlyZen || (listing.PriceItemGroup is null) == onlyZen)
+               && (this.PriceKind is not { } kind || GetPriceKind(listing) == kind)
                && (this.ExpiresBefore is not { } before || listing.ExpiresAt < before);
     }
 }
