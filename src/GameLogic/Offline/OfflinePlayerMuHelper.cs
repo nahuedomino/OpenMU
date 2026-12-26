@@ -220,6 +220,12 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             return;
         }
 
+        // MU Volta: save the mana for Infinity Arrow instead of spending it, and the ammunition, on attacks.
+        if (this._buffHandler.IsSavingForAmmunitionBuff)
+        {
+            return;
+        }
+
         // MU Volta: put the next arrow or bolt stack into the hand when the equipped one ran out.
         await this._ammunitionHandler.RefillAsync().ConfigureAwait(false);
         await this._combatHandler.PerformAttackAsync().ConfigureAwait(false);
