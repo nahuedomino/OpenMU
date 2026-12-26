@@ -531,6 +531,30 @@ public class GlobalMarketTests
     }
 
     /// <summary>
+    /// The plugins (e.g. an audit log) get both payouts of a sale, and the collected W Coin.
+    /// </summary>
+    [Test]
+    public async Task PlugInsGetWCoinAndSecondPayoutAsync()
+    {
+        var recorder = new RecordingMarketPlugIn();
+        this._gameContext.PlugInManager.RegisterPlugInAtPlugInPoint<IGlobalMarketPlugIn>(recorder);
+        this._configuration.IsWCoinAllowed = true;
+        var seller = await this.CreatePlayerAsync("Seller", 1_000_000).ConfigureAwait(false);
+        var buyer = await this.CreatePlayerAsync("Buyer", 0).ConfigureAwait(false);
+        buyer.Account!.WCoinC = 1_000;
+        await this.AddItemAsync(buyer, this._bless).ConfigureAwait(false);
+        var slot = await this.AddItemAsync(seller, this._sword).ConfigureAwait(false);
+        Assert.That(await this._actions.ListItemAsync(seller, slot, 1_000, MarketRules.WCoin, [], secondPrice: 1, secondPriceItem: (14, 13)).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+        var listing = (await this.SearchActiveAsync(buyer).ConfigureAwait(false)).Single();
+
+        Assert.That(await this._actions.BuyAsync(buyer, listing.Id, 1_000, 1).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+        Assert.That(recorder.Payouts, Is.EqualTo(new[] { (900, 1) }));
+
+        Assert.That(await this._actions.CollectAsync(seller).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
+        Assert.That(recorder.Collections, Is.EqualTo(new[] { (0L, 900L, 1) }));
+    }
+
+    /// <summary>
     /// The sale messages in Spanish.
     /// </summary>
     [Test]
@@ -569,5 +593,31 @@ public class GlobalMarketTests
         item.ItemSlot = slot;
         await player.Inventory.AddItemAsync(slot, item).ConfigureAwait(false);
         return slot;
+    }
+
+    [System.Runtime.InteropServices.Guid("0C9B5E17-3D42-4F6A-A8E1-7B2D94C60F35")]
+    private sealed class RecordingMarketPlugIn : IGlobalMarketPlugIn
+    {
+        public List<(int First, int Second)> Payouts { get; } = [];
+
+        public List<(long Zen, long WCoin, int Items)> Collections { get; } = [];
+
+        public void ItemListed(Player seller, MarketListing listing, Item item)
+        {
+        }
+
+        public void ItemBought(Player buyer, MarketListing listing, Item item, IReadOnlyList<Item> paymentItems, int payout, int secondPayout)
+            => this.Payouts.Add((payout, secondPayout));
+
+        public void ListingCancelled(Player seller, MarketListing listing)
+        {
+        }
+
+        public void ListingExpired(MarketListing listing)
+        {
+        }
+
+        public void Collected(Player player, long zen, long wCoin, IReadOnlyList<Item> items)
+            => this.Collections.Add((zen, wCoin, items.Count));
     }
 }

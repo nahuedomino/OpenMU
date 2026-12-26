@@ -29,8 +29,9 @@ public interface IGlobalMarketPlugIn
     /// <param name="listing">The listing.</param>
     /// <param name="item">The item, now in the inventory of the buyer.</param>
     /// <param name="paymentItems">The items with which the price was paid; empty for zen.</param>
-    /// <param name="payout">What the seller receives.</param>
-    void ItemBought(Player buyer, MarketListing listing, Item item, IReadOnlyList<Item> paymentItems, int payout);
+    /// <param name="payout">What the seller receives of the first part of the price.</param>
+    /// <param name="secondPayout">What the seller receives of the second part of the price; 0 without one.</param>
+    void ItemBought(Player buyer, MarketListing listing, Item item, IReadOnlyList<Item> paymentItems, int payout, int secondPayout);
 
     /// <summary>
     /// A listing was cancelled by the seller.
@@ -50,6 +51,7 @@ public interface IGlobalMarketPlugIn
     /// </summary>
     /// <param name="player">The player.</param>
     /// <param name="zen">The collected zen.</param>
+    /// <param name="wCoin">The collected W Coin (the account's WCoin C).</param>
     /// <param name="items">The items which were put into the inventory: jewels of payments and returned items.</param>
-    void Collected(Player player, long zen, IReadOnlyList<Item> items);
+    void Collected(Player player, long zen, long wCoin, IReadOnlyList<Item> items);
 }

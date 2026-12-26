@@ -610,7 +610,7 @@ public class GlobalMarketActions
         }
 
         await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
-        player.GameContext.PlugInManager.GetPlugInPoint<IGlobalMarketPlugIn>()?.ItemBought(player, boughtListing, boughtItem, paymentItems.Select(p => p.Item).ToList(), paidOut);
+        player.GameContext.PlugInManager.GetPlugInPoint<IGlobalMarketPlugIn>()?.ItemBought(player, boughtListing, boughtItem, paymentItems.Select(p => p.Item).ToList(), paidOut, secondPaidOut);
 
         await NotifySellerAsync(player.GameContext, boughtListing, paidOut, secondPaidOut).ConfigureAwait(false);
 
@@ -921,7 +921,7 @@ public class GlobalMarketActions
         }
 
         await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
-        player.GameContext.PlugInManager.GetPlugInPoint<IGlobalMarketPlugIn>()?.Collected(player, collectedZen, newItems);
+        player.GameContext.PlugInManager.GetPlugInPoint<IGlobalMarketPlugIn>()?.Collected(player, collectedZen, collectedWCoin, newItems);
         return complete ? MarketResult.Success : MarketResult.PartiallyCollected;
     }
 
