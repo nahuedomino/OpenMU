@@ -49,9 +49,9 @@ public sealed class BuffHandler
     private int _cachedAutoBuffSkillCount = -1;
 
     /// <summary>
-    /// The time since when an ammunition saving buff is missing and can't be paid.
+    /// The time since when a buff is missing and can't be paid.
     /// </summary>
-    private DateTime? _ammunitionBuffMissingSince;
+    private DateTime? _buffMissingSince;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="BuffHandler"/> class.
@@ -112,19 +112,19 @@ public sealed class BuffHandler
 
     /// <summary>
     /// Gets a value indicating whether the character saves its mana and ability for a configured buff which
-    /// makes its attacks free of ammunition (Infinity Arrow), and should therefore not attack for now.
+    /// is missing on itself or on a party member, and should therefore not attack for now.
     /// </summary>
     /// <remarks>
-    /// MU Volta: the attack skills are much cheaper than Infinity Arrow. Once it ran out, they spent the mana
-    /// as fast as it recovered, so it was never cast again and the archer shot all of its arrows instead.
+    /// MU Volta: the attack skills are often much cheaper than the buffs. Once a buff ran out, they spent the mana
+    /// as fast as it recovered, so it was never cast again. The MU Helper of the client holds its attacks, too.
     /// </remarks>
-    public bool IsSavingForAmmunitionBuff { get; private set; }
+    public bool IsSavingForBuff { get; private set; }
 
     /// <summary>
-    /// Gets the longest time the attacks wait for the mana of an ammunition saving buff, so that a character which
-    /// can't save it up (e.g. because it spends everything on healing its party) doesn't stand idle for good.
+    /// Gets the longest time the attacks wait for the mana and ability of a missing buff, so that a character which
+    /// can't save them up doesn't stand idle for good.
     /// </summary>
-    internal TimeSpan MaximumAmmunitionBuffWait { get; init; } = TimeSpan.FromSeconds(60);
+    internal TimeSpan MaximumBuffWait { get; init; } = TimeSpan.FromSeconds(60);
 
     /// <summary>
     /// Checks and applies buffs if configured and needed.
@@ -132,7 +132,7 @@ public sealed class BuffHandler
     /// <returns>True, if the loop can continue to the next step; False, if a buff was cast and the tick should end.</returns>
     public async ValueTask<bool> PerformBuffsAsync()
     {
-        this.IsSavingForAmmunitionBuff = false;
+        this.IsSavingForBuff = false;
         if (this._config is null)
         {
             return true;
@@ -167,21 +167,18 @@ public sealed class BuffHandler
             // It goes before the other buffs, which would spend the mana it needs.
             if (await this.TryApplySelfBuffAsync(ammunitionBuff).ConfigureAwait(false))
             {
-                this._ammunitionBuffMissingSince = null;
+                this._buffMissingSince = null;
                 return false;
             }
 
-            if (this.ShouldSaveFor(ammunitionBuff))
+            if (this.IsShortOfResourcesFor(ammunitionBuff) && this.CanStillWait())
             {
-                this.IsSavingForAmmunitionBuff = true;
+                this.IsSavingForBuff = true;
                 return true;
             }
         }
-        else
-        {
-            this._ammunitionBuffMissingSince = null;
-        }
 
+        var isShortOfResources = false;
         for (int i = 0; i < BuffSlotCount; i++)
         {
             var slotIndex = (this._nextSlotIndex + i) % BuffSlotCount;
@@ -198,11 +195,29 @@ public sealed class BuffHandler
                 continue;
             }
 
+            // The wait starts again after each missing buff, so it's also enough for a whole party.
+            var endsWait = this._buffMissingSince is not null && this.IsBuffMissing(skillEntry);
             if (await this.TryApplyBuffAsync(skillEntry).ConfigureAwait(false))
             {
+                if (endsWait)
+                {
+                    this._buffMissingSince = null;
+                }
+
                 this._nextSlotIndex = (slotIndex + 1) % BuffSlotCount;
                 return false;
             }
+
+            isShortOfResources |= this.IsShortOfResourcesFor(skillEntry) && this.IsBuffMissing(skillEntry);
+        }
+
+        if (isShortOfResources)
+        {
+            this.IsSavingForBuff = this.CanStillWait();
+        }
+        else
+        {
+            this._buffMissingSince = null;
         }
 
         this._nextSlotIndex = 0;
@@ -240,18 +255,61 @@ public sealed class BuffHandler
     }
 
     /// <summary>
-    /// Whether the attacks and the other buffs should wait until the ammunition saving buff can be paid.
+    /// Whether the buff ran out, or was never cast, on the character or a party member which it supports.
+    /// A buff which is only due for its periodic refresh isn't missing.
     /// </summary>
-    private bool ShouldSaveFor(SkillEntry ammunitionBuff)
+    private bool IsBuffMissing(SkillEntry skillEntry)
     {
-        if (this._player.HasEnoughResources(ammunitionBuff))
+        if (this._config!.AutoSelectBuffs)
         {
-            // Something else prevents the cast, waiting wouldn't help.
+            // Bots didn't choose their buffs, so they don't stop fighting for them.
             return false;
         }
 
-        this._ammunitionBuffMissingSince ??= DateTime.UtcNow;
-        return DateTime.UtcNow - this._ammunitionBuffMissingSince < this.MaximumAmmunitionBuffWait;
+        if (this.IsMissingOn(this._player, skillEntry))
+        {
+            return true;
+        }
+
+        return this._config is { SupportParty: true }
+               && skillEntry.Skill!.Target != SkillTarget.ImplicitParty
+               && !this.IsSelfOnlySkill(skillEntry)
+               && this._player.Party is { } party
+               && party.PartyList.OfType<IAttackable>().Any(member =>
+                   member != this._player
+                   && this.IsMissingOn(member, skillEntry)
+                   && member.CheckSkillTargetRestrictions(this._player, skillEntry.Skill!));
+    }
+
+    private bool IsMissingOn(IAttackable target, SkillEntry skillEntry)
+        => this.IsTargetReachable(target, skillEntry)
+           && !this.IsEffectActive(target, skillEntry)
+           && this.IsAllowedInMiniGame(skillEntry.Skill!, target);
+
+    /// <summary>
+    /// Whether the character has to recover mana or ability to cast the buff. That's not the case when its costs
+    /// are above the maximum, because waiting wouldn't help then.
+    /// </summary>
+    private bool IsShortOfResourcesFor(SkillEntry skillEntry)
+    {
+        if (this._player.HasEnoughResources(skillEntry))
+        {
+            return false;
+        }
+
+        return skillEntry.Skill!.ConsumeRequirements.All(requirement =>
+        {
+            var maximum = requirement.Attribute == Stats.CurrentMana ? Stats.MaximumMana
+                : requirement.Attribute == Stats.CurrentAbility ? Stats.MaximumAbility
+                : requirement.Attribute!;
+            return this._player.GetRequiredValue(requirement, skillEntry) <= this._player.Attributes![maximum];
+        });
+    }
+
+    private bool CanStillWait()
+    {
+        this._buffMissingSince ??= DateTime.UtcNow;
+        return DateTime.UtcNow - this._buffMissingSince < this.MaximumBuffWait;
     }
 
     /// <summary>
