@@ -256,7 +256,7 @@ public static class GlobalMarketPackets
     /// <param name="credits">The credits per currency.</param>
     /// <param name="returned">The returned listings.</param>
     /// <returns>The packet.</returns>
-    public static byte[] WriteCollection(IReadOnlyList<(byte? Group, short? Number, long Amount)> credits, IReadOnlyList<MarketListing> returned)
+    public static byte[] WriteCollection(IReadOnlyList<(byte? Group, short? Number, long Amount)> credits, IReadOnlyList<MarketListing> returned, IReadOnlyList<MarketSale>? sales = null)
     {
         var body = new List<byte>();
         var creditRows = credits.Take(byte.MaxValue).ToList();
@@ -278,6 +278,28 @@ public static class GlobalMarketPackets
             body.AddRange(listing.Id.ToByteArray());
             body.Add((byte)listing.Status);
             AddItem(body, listing.ItemData);
+        }
+
+        // MU Volta: what was sold to whom, after the returned items (older clients stop reading before): a count,
+        // then per sale the item, the buyer's name (10 bytes) and what is left to collect, per currency.
+        var saleRows = (sales ?? []).Take(byte.MaxValue).ToList();
+        body.Add((byte)saleRows.Count);
+        foreach (var sale in saleRows)
+        {
+            AddItem(body, sale.ItemData);
+            var name = new byte[NameLength];
+            Encoding.ASCII.GetBytes(sale.BuyerCharacterName.AsSpan(0, Math.Min(NameLength, sale.BuyerCharacterName.Length)), name);
+            body.AddRange(name);
+            var amounts = sale.Amounts.Take(byte.MaxValue).ToList();
+            body.Add((byte)amounts.Count);
+            foreach (var (group, number, amount) in amounts)
+            {
+                body.Add(group ?? Zen);
+                AddUInt16(body, (ushort)(number ?? 0));
+                var buffer = new byte[8];
+                BinaryPrimitives.WriteInt64LittleEndian(buffer, amount);
+                body.AddRange(buffer);
+            }
         }
 
         return Finish(ResponseCollection, body);

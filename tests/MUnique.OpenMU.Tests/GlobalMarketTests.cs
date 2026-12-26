@@ -324,6 +324,18 @@ public class GlobalMarketTests
         Mock.Get(seller.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
             .Verify(p => p.ShowMessageAsync("Global Market: your Kris was sold for 3 Jewel of Bless + 5,000,000 zen. Collect 3 Jewel of Bless + 4,750,000 zen from Julia, the market clerk.", MessageType.BlueNormal), Times.Once);
 
+        // MU Volta: the collection lists the sale with its buyer and both parts of the payment.
+        IReadOnlyList<MarketSale>? sales = null;
+        Mock.Get(seller.ViewPlugIns.GetPlugIn<IGlobalMarketViewPlugIn>()!)
+            .Setup(p => p.ShowCollectionAsync(It.IsAny<IReadOnlyList<(byte? Group, short? Number, long Amount)>>(), It.IsAny<IReadOnlyList<MarketListing>>(), It.IsAny<IReadOnlyList<MarketSale>>()))
+            .Callback<IReadOnlyList<(byte? Group, short? Number, long Amount)>, IReadOnlyList<MarketListing>, IReadOnlyList<MarketSale>>((_, _, s) => sales = s)
+            .Returns(ValueTask.CompletedTask);
+        await this._actions.ShowCollectionAsync(seller).ConfigureAwait(false);
+        Assert.That(sales, Has.Count.EqualTo(1));
+        Assert.That(sales![0].BuyerCharacterName, Is.EqualTo(buyer.SelectedCharacter!.Name));
+        Assert.That(sales[0].ItemData, Is.EqualTo(listing.ItemData));
+        Assert.That(sales[0].Amounts, Is.EquivalentTo(new (byte?, short?, long)[] { (null, null, 4_750_000), (this._bless.Group, this._bless.Number, 3) }));
+
         Assert.That(await this._actions.CollectAsync(seller).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
         Assert.That(seller.Money, Is.EqualTo(950_000 + 4_750_000));
         Assert.That(seller.Inventory!.Items.Count(i => i.Definition == this._bless), Is.EqualTo(3));
@@ -350,7 +362,7 @@ public class GlobalMarketTests
 
         await this._actions.ShowCollectionAsync(seller).ConfigureAwait(false);
         Mock.Get(seller.ViewPlugIns.GetPlugIn<IGlobalMarketViewPlugIn>()!)
-            .Verify(p => p.ShowCollectionAsync(It.Is<IReadOnlyList<(byte? Group, short? Number, long Amount)>>(c => c.Count == 0), It.Is<IReadOnlyList<MarketListing>>(l => l.Count == 1)), Times.Once);
+            .Verify(p => p.ShowCollectionAsync(It.Is<IReadOnlyList<(byte? Group, short? Number, long Amount)>>(c => c.Count == 0), It.Is<IReadOnlyList<MarketListing>>(l => l.Count == 1), It.Is<IReadOnlyList<MarketSale>>(s => s.Count == 0)), Times.Once);
 
         Assert.That(await this._actions.CollectAsync(seller).ConfigureAwait(false), Is.EqualTo(MarketResult.Success));
         Assert.That(seller.Inventory.Items, Does.Contain(sword));

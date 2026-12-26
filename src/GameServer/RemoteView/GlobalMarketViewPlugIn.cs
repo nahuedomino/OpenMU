@@ -43,8 +43,8 @@ public class GlobalMarketViewPlugIn : IGlobalMarketViewPlugIn
         => this.SendAsync(GlobalMarketPackets.WriteOwnListings(listings, DateTime.UtcNow));
 
     /// <inheritdoc />
-    public ValueTask ShowCollectionAsync(IReadOnlyList<(byte? Group, short? Number, long Amount)> credits, IReadOnlyList<MarketListing> returnedListings)
-        => this.SendAsync(GlobalMarketPackets.WriteCollection(credits, returnedListings));
+    public ValueTask ShowCollectionAsync(IReadOnlyList<(byte? Group, short? Number, long Amount)> credits, IReadOnlyList<MarketListing> returnedListings, IReadOnlyList<MarketSale> sales)
+        => this.SendAsync(GlobalMarketPackets.WriteCollection(credits, returnedListings, sales));
 
     /// <inheritdoc />
     public ValueTask ShowResultAsync(MarketResult result)

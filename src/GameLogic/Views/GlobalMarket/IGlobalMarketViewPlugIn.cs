@@ -40,8 +40,9 @@ public interface IGlobalMarketViewPlugIn : IViewPlugIn
     /// </summary>
     /// <param name="credits">The payments, summed up per currency; zen has no item.</param>
     /// <param name="returnedListings">The cancelled and expired listings, whose items wait.</param>
+    /// <param name="sales">MU Volta: the sales whose payments wait, oldest first.</param>
     /// <returns>The task.</returns>
-    ValueTask ShowCollectionAsync(IReadOnlyList<(byte? Group, short? Number, long Amount)> credits, IReadOnlyList<MarketListing> returnedListings);
+    ValueTask ShowCollectionAsync(IReadOnlyList<(byte? Group, short? Number, long Amount)> credits, IReadOnlyList<MarketListing> returnedListings, IReadOnlyList<MarketSale> sales);
 
     /// <summary>
     /// Shows the result of a request.

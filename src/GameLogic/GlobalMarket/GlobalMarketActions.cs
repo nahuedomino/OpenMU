@@ -23,6 +23,11 @@ using MUnique.OpenMU.Persistence;
 /// </remarks>
 public class GlobalMarketActions
 {
+    /// <summary>
+    /// MU Volta: the most sales listed in the collection.
+    /// </summary>
+    public const int MaximumCollectionSales = 50;
+
     private const string PostCommand = "/post";
 
     /// <summary>
@@ -175,9 +180,10 @@ public class GlobalMarketActions
             .GroupBy(c => (c.CurrencyItemGroup, c.CurrencyItemNumber))
             .Select(g => (g.Key.CurrencyItemGroup, g.Key.CurrencyItemNumber, g.Sum(c => (long)c.Amount)))
             .ToList();
+        var sales = await GetSalesAsync(player, credits).ConfigureAwait(false);
         player.PersistenceContext.ForgetMarketEntities(credits);
         var returned = await GetReturnedListingsAsync(player, account.GetId()).ConfigureAwait(false);
-        await player.InvokeViewPlugInAsync<IGlobalMarketViewPlugIn>(p => p.ShowCollectionAsync(sums, returned)).ConfigureAwait(false);
+        await player.InvokeViewPlugInAsync<IGlobalMarketViewPlugIn>(p => p.ShowCollectionAsync(sums, returned, sales)).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -330,6 +336,31 @@ public class GlobalMarketActions
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// MU Volta: the sales behind the waiting payments, so the collection can say what was sold to whom.
+    /// A listing with a price in two currencies has two credits and is one sale.
+    /// </summary>
+    private static async ValueTask<IReadOnlyList<MarketSale>> GetSalesAsync(Player player, IReadOnlyList<MarketCredit> credits)
+    {
+        var sales = new List<MarketSale>();
+        foreach (var sale in credits.GroupBy(c => c.ListingId).OrderBy(g => g.Min(c => c.CreatedAt)).Take(MaximumCollectionSales))
+        {
+            var listing = await player.PersistenceContext.LoadMarketListingAsync(sale.Key).ConfigureAwait(false);
+            if (listing is null)
+            {
+                continue;
+            }
+
+            sales.Add(new MarketSale(
+                listing.ItemData,
+                listing.BuyerCharacterName ?? string.Empty,
+                sale.Select(c => (c.CurrencyItemGroup, c.CurrencyItemNumber, (long)c.Amount)).ToList()));
+            player.PersistenceContext.ForgetMarketEntities([listing]);
+        }
+
+        return sales;
     }
 
     private static async ValueTask<IReadOnlyList<MarketListing>> GetReturnedListingsAsync(Player player, Guid accountId)
