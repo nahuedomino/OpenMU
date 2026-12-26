@@ -134,6 +134,29 @@ public class GlobalMarketPacketsTests
     }
 
     /// <summary>
+    /// MU Volta: the collection lists the sales after the returned items.
+    /// </summary>
+    [Test]
+    public void WriteCollectionWithSales()
+    {
+        var sale = new MarketSale([1, 2, 3], "Guru", [(null, null, 4_750_000), (14, 13, 3)]);
+        var packet = GlobalMarketPackets.WriteCollection([(null, null, 4_750_000)], [], [sale]);
+
+        // Credits: count 1, zen (FF, 0000, int64); returned: count 0; then the sales.
+        var sales = packet.AsSpan(5 + 1 + 11 + 1);
+        Assert.That(sales[0], Is.EqualTo(1), "sale count");
+        Assert.That(sales[1..5].ToArray(), Is.EqualTo(new byte[] { 3, 1, 2, 3 }), "item");
+        Assert.That(System.Text.Encoding.ASCII.GetString(sales[5..15]).TrimEnd('\0'), Is.EqualTo("Guru"));
+        Assert.That(sales[15], Is.EqualTo(2), "amount count");
+        Assert.That(sales[16], Is.EqualTo(GlobalMarketPackets.Zen));
+        Assert.That(BinaryPrimitives.ReadInt64LittleEndian(sales[19..]), Is.EqualTo(4_750_000));
+        Assert.That(sales[27], Is.EqualTo(14));
+        Assert.That(BinaryPrimitives.ReadUInt16LittleEndian(sales[28..]), Is.EqualTo(13));
+        Assert.That(BinaryPrimitives.ReadInt64LittleEndian(sales[30..]), Is.EqualTo(3));
+        Assert.That(packet.Length, Is.EqualTo(5 + 1 + 11 + 1 + 1 + 4 + 10 + 1 + 22));
+    }
+
+    /// <summary>
     /// The result packet.
     /// </summary>
     [Test]
