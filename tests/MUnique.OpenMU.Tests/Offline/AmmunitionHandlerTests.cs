@@ -110,7 +110,7 @@ public class AmmunitionHandlerTests
         Assert.That(inventory.GetItem(30), Is.SameAs(spare));
     }
 
-    private static Item CreateItem(short number, bool isAmmunition, byte slot, byte durability = 100)
+    internal static Item CreateItem(short number, bool isAmmunition, byte slot, byte durability = 100)
     {
         var slotType = new ItemSlotType();
         slotType.ItemSlots.Add(slot);

@@ -49,6 +49,11 @@ public sealed class BuffHandler
     private int _cachedAutoBuffSkillCount = -1;
 
     /// <summary>
+    /// The time since when an ammunition saving buff is missing and can't be paid.
+    /// </summary>
+    private DateTime? _ammunitionBuffMissingSince;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="BuffHandler"/> class.
     /// </summary>
     /// <param name="player">The offline player.</param>
@@ -106,11 +111,28 @@ public sealed class BuffHandler
     }
 
     /// <summary>
+    /// Gets a value indicating whether the character saves its mana and ability for a configured buff which
+    /// makes its attacks free of ammunition (Infinity Arrow), and should therefore not attack for now.
+    /// </summary>
+    /// <remarks>
+    /// MU Volta: the attack skills are much cheaper than Infinity Arrow. Once it ran out, they spent the mana
+    /// as fast as it recovered, so it was never cast again and the archer shot all of its arrows instead.
+    /// </remarks>
+    public bool IsSavingForAmmunitionBuff { get; private set; }
+
+    /// <summary>
+    /// Gets the longest time the attacks wait for the mana of an ammunition saving buff, so that a character which
+    /// can't save it up (e.g. because it spends everything on healing its party) doesn't stand idle for good.
+    /// </summary>
+    internal TimeSpan MaximumAmmunitionBuffWait { get; init; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
     /// Checks and applies buffs if configured and needed.
     /// </summary>
     /// <returns>True, if the loop can continue to the next step; False, if a buff was cast and the tick should end.</returns>
     public async ValueTask<bool> PerformBuffsAsync()
     {
+        this.IsSavingForAmmunitionBuff = false;
         if (this._config is null)
         {
             return true;
@@ -140,6 +162,26 @@ public sealed class BuffHandler
         this.UpdatePeriodicBuffTimer();
         this.NoticeNewPartyMembers();
 
+        if (this.GetMissingAmmunitionBuff(buffIds) is { } ammunitionBuff)
+        {
+            // It goes before the other buffs, which would spend the mana it needs.
+            if (await this.TryApplySelfBuffAsync(ammunitionBuff).ConfigureAwait(false))
+            {
+                this._ammunitionBuffMissingSince = null;
+                return false;
+            }
+
+            if (this.ShouldSaveFor(ammunitionBuff))
+            {
+                this.IsSavingForAmmunitionBuff = true;
+                return true;
+            }
+        }
+        else
+        {
+            this._ammunitionBuffMissingSince = null;
+        }
+
         for (int i = 0; i < BuffSlotCount; i++)
         {
             var slotIndex = (this._nextSlotIndex + i) % BuffSlotCount;
@@ -168,6 +210,48 @@ public sealed class BuffHandler
         this._memberJoinedRefresh = false;
         this._refreshedThisRound.Clear();
         return true;
+    }
+
+    /// <summary>
+    /// Gets the configured buff which makes attacks free of ammunition, if the character currently
+    /// spends ammunition and could cast it, but doesn't have its effect.
+    /// </summary>
+    private SkillEntry? GetMissingAmmunitionBuff(IList<int> buffIds)
+    {
+        if (this._player.Attributes?[Stats.AmmunitionConsumptionRate] is not > 0)
+        {
+            return null;
+        }
+
+        foreach (var buffId in buffIds)
+        {
+            if (buffId != 0
+                && this._player.SkillList?.GetSkill((ushort)buffId) is { Skill: { MagicEffectDef: { } effect } skill } skillEntry
+                && effect.PowerUpDefinitions.Any(p => p.TargetAttribute == Stats.AmmunitionConsumptionRate)
+                && !this.IsEffectActive(this._player, skillEntry)
+                && this.IsAllowedInMiniGame(skill, this._player)
+                && this.CanCast(skill))
+            {
+                return skillEntry;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether the attacks and the other buffs should wait until the ammunition saving buff can be paid.
+    /// </summary>
+    private bool ShouldSaveFor(SkillEntry ammunitionBuff)
+    {
+        if (this._player.HasEnoughResources(ammunitionBuff))
+        {
+            // Something else prevents the cast, waiting wouldn't help.
+            return false;
+        }
+
+        this._ammunitionBuffMissingSince ??= DateTime.UtcNow;
+        return DateTime.UtcNow - this._ammunitionBuffMissingSince < this.MaximumAmmunitionBuffWait;
     }
 
     /// <summary>
