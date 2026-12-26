@@ -4,6 +4,7 @@
 
 namespace MUnique.OpenMU.GameLogic.Offline;
 
+using System.Text;
 using MUnique.OpenMU.DataModel.Configuration.Items;
 using MUnique.OpenMU.DataModel.Entities;
 using MUnique.OpenMU.GameLogic.MuHelper;
@@ -133,6 +134,42 @@ public sealed class ItemPickupHandler
         return Jewels.Contains(new(definition.Number, definition.Group));
     }
 
+    /// <summary>
+    /// Gets the name of the item as the MU Helper of the client builds it (GetItemDisplayName), e.g.
+    /// "Serpent Sword +7+Skill+Option+Luck", so that filters like "+Luck" pick up the same items offline.
+    /// </summary>
+    private static string GetDisplayName(Item item, ItemDefinition definition)
+    {
+        var name = new StringBuilder(definition.GetNameForLevel(item.Level));
+        var nameLength = name.Length;
+        if (item.Level > 0)
+        {
+            name.Append('+').Append(item.Level);
+        }
+
+        if (item.HasSkill)
+        {
+            name.Append("+Skill");
+        }
+
+        if (item.ItemOptions.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.Option))
+        {
+            name.Append("+Option");
+        }
+
+        if (item.ItemOptions.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.Luck))
+        {
+            name.Append("+Luck");
+        }
+
+        if (name.Length > nameLength)
+        {
+            name.Insert(nameLength, ' ');
+        }
+
+        return name.ToString();
+    }
+
     private bool ShouldPickUpDrop(IIdentifiable drop)
     {
         if (this._config!.PickAllItems)
@@ -204,7 +241,8 @@ public sealed class ItemPickupHandler
 
         if (this._config.PickExtraItems && item.Definition is { } definition)
         {
-            return this._config.ExtraItemNames.Any(name => definition.Name.ToString()?.Contains(name, StringComparison.OrdinalIgnoreCase) ?? false);
+            var displayName = GetDisplayName(item, definition);
+            return this._config.ExtraItemNames.Any(name => displayName.Contains(name, StringComparison.OrdinalIgnoreCase));
         }
 
         return false;

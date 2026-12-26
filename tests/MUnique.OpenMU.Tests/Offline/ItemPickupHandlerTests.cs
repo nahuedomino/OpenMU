@@ -128,6 +128,52 @@ public class ItemPickupHandlerTests
         Assert.That(map.GetObject(drop.Id), Is.Not.Null, "The refused drop must not be requested again right away");
     }
 
+    /// <summary>
+    /// The extra item names match the full name of the item, with its level and options, like the MU Helper of the client.
+    /// </summary>
+    /// <param name="filter">The configured extra item name.</param>
+    /// <param name="level">The level of the dropped item.</param>
+    /// <param name="options">The options of the dropped item: S(kill), O(ption), L(uck).</param>
+    /// <param name="isPickedUp">Whether the item should be picked up.</param>
+    [TestCase("+Luck", 2, "L", true)]
+    [TestCase("+Luck", 0, "SOL", true)]
+    [TestCase("+luck", 0, "L", true)]
+    [TestCase("+Luck", 2, "SO", false)]
+    [TestCase("+Option+Luck", 0, "OL", true)]
+    [TestCase("+3+Option", 3, "O", true)]
+    [TestCase("+3+Option", 3, "SO", false)]
+    [TestCase("+3+Skill", 3, "SL", true)]
+    [TestCase("+3", 2, "L", false)]
+    [TestCase("Boots +2+Luck", 2, "L", true)]
+    [TestCase("Boots", 0, "", true)]
+    [TestCase("Helm", 2, "SOL", false)]
+    public async ValueTask ExtraItemNamesMatchLevelAndOptionsAsync(string filter, int level, string options, bool isPickedUp)
+    {
+        var player = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);
+        var map = player.CurrentMap!;
+        var handler = new ItemPickupHandler(player, new MuHelperSettings { PickSelectItems = true, PickExtraItems = true, ExtraItemNames = [filter], ObtainRange = 5 });
+        var item = this.CreateItem(11, 5);
+        item.Definition!.Name = "Ancient Boots";
+        item.Level = (byte)level;
+        item.HasSkill = options.Contains('S');
+        if (options.Contains('O'))
+        {
+            item.ItemOptions.Add(new ItemOptionLink { ItemOption = new IncreasableItemOption { OptionType = ItemOptionTypes.Option } });
+        }
+
+        if (options.Contains('L'))
+        {
+            item.ItemOptions.Add(new ItemOptionLink { ItemOption = new IncreasableItemOption { OptionType = ItemOptionTypes.Luck } });
+        }
+
+        var drop = new DroppedItem(item, player.Position, map, player);
+        await map.AddAsync(drop).ConfigureAwait(false);
+
+        await handler.PickupItemsAsync().ConfigureAwait(false);
+
+        Assert.That(map.GetObject(drop.Id), isPickedUp ? Is.Null : Is.Not.Null);
+    }
+
     private async ValueTask<OfflinePlayer> CreateOfflinePlayerAsync()
     {
         return await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(this._gameContext).ConfigureAwait(false);

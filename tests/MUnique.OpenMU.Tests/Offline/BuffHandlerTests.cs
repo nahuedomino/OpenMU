@@ -122,6 +122,158 @@ public class BuffHandlerTests
     }
 
     /// <summary>
+    /// Without the mana for Infinity Arrow, the character saves for it: it holds its attacks, and the other
+    /// buffs don't spend the mana either.
+    /// </summary>
+    [Test]
+    public async ValueTask SavesForTheMissingAmmunitionBuffAsync()
+    {
+        var (player, infinityArrow, otherBuff) = await this.CreateArcherAsync(mana: 30).ConfigureAwait(false);
+        var handler = new BuffHandler(player, new MuHelperSettings { BuffSkill0Id = otherBuff.Number, BuffSkill1Id = infinityArrow.Number });
+
+        var result = await handler.PerformBuffsAsync().ConfigureAwait(false);
+
+        Assert.That(result, Is.True);
+        Assert.That(handler.IsSavingForBuff, Is.True);
+        Assert.That(player.Attributes![Stats.CurrentMana], Is.EqualTo(30));
+        Assert.That(player.MagicEffectList.HasEffect(otherBuff.MagicEffectDef!), Is.False);
+    }
+
+    /// <summary>
+    /// As soon as the mana is there, Infinity Arrow is cast before the other buffs, which are saved for afterwards.
+    /// </summary>
+    [Test]
+    public async ValueTask CastsTheAmmunitionBuffFirstOnceAffordableAsync()
+    {
+        var (player, infinityArrow, otherBuff) = await this.CreateArcherAsync(mana: 30).ConfigureAwait(false);
+        var handler = new BuffHandler(player, new MuHelperSettings { BuffSkill0Id = otherBuff.Number, BuffSkill1Id = infinityArrow.Number });
+
+        try
+        {
+            await handler.PerformBuffsAsync().ConfigureAwait(false);
+            player.Attributes![Stats.CurrentMana] = 55;
+            var result = await handler.PerformBuffsAsync().ConfigureAwait(false);
+
+            Assert.That(result, Is.False);
+            Assert.That(player.MagicEffectList.HasEffect(infinityArrow.MagicEffectDef!), Is.True);
+            Assert.That(player.Attributes[Stats.CurrentMana], Is.EqualTo(5));
+
+            await handler.PerformBuffsAsync().ConfigureAwait(false);
+            Assert.That(handler.IsSavingForBuff, Is.True, "The other buff is still missing");
+        }
+        finally
+        {
+            await player.MagicEffectList.ClearAllEffectsAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// A character which can't save up the mana in time goes on attacking instead of standing idle.
+    /// </summary>
+    [Test]
+    public async ValueTask StopsSavingAfterTheMaximumWaitAsync()
+    {
+        var (player, infinityArrow, _) = await this.CreateArcherAsync(mana: 30).ConfigureAwait(false);
+        var handler = new BuffHandler(player, new MuHelperSettings { BuffSkill0Id = infinityArrow.Number })
+        {
+            MaximumBuffWait = TimeSpan.Zero,
+        };
+
+        await handler.PerformBuffsAsync().ConfigureAwait(false);
+
+        Assert.That(handler.IsSavingForBuff, Is.False);
+    }
+
+    /// <summary>
+    /// Every class saves for its missing buff, but not for one whose level it doesn't have or whose costs it can never pay.
+    /// </summary>
+    /// <param name="manaCost">The mana costs of the buff.</param>
+    /// <param name="requiredLevel">The level which the buff requires.</param>
+    /// <param name="isSaving">Whether the attacks should wait for the buff.</param>
+    [TestCase(20, 0, true)]
+    [TestCase(20, 400, false)]
+    [TestCase(1000000, 0, false)]
+    public async ValueTask SavesForAnyMissingBuffWhichCanBePaidAsync(int manaCost, int requiredLevel, bool isSaving)
+    {
+        var player = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);
+        var skill = await AddSelfBuffSkillAsync(player, manaCost).ConfigureAwait(false);
+        skill.Requirements.Add(new Persistence.BasicModel.AttributeRequirement { Attribute = Stats.Level, MinimumValue = requiredLevel });
+        player.Attributes![Stats.CurrentHealth] = 100;
+        player.Attributes[Stats.CurrentMana] = 10;
+        Assert.That(player.Attributes[Stats.MaximumMana], Is.GreaterThanOrEqualTo(20).And.LessThan(1000000));
+        var handler = new BuffHandler(player, new MuHelperSettings { BuffSkill0Id = skill.Number });
+
+        await handler.PerformBuffsAsync().ConfigureAwait(false);
+
+        Assert.That(handler.IsSavingForBuff, Is.EqualTo(isSaving));
+    }
+
+    /// <summary>
+    /// A buff which is still active is only refreshed by the timer, the attacks don't wait for that.
+    /// </summary>
+    [Test]
+    public async ValueTask DoesNotSaveForTheRefreshOfAnActiveBuffAsync()
+    {
+        var player = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);
+        var skill = await AddSelfBuffSkillAsync(player, manaCost: 20).ConfigureAwait(false);
+        player.Attributes![Stats.CurrentHealth] = 100;
+        player.Attributes[Stats.CurrentMana] = 30;
+        var handler = new BuffHandler(player, new MuHelperSettings { BuffSkill0Id = skill.Number, BuffOnDuration = true, BuffCastIntervalSeconds = 1 });
+
+        try
+        {
+            Assert.That(await handler.PerformBuffsAsync().ConfigureAwait(false), Is.False);
+            await Task.Delay(1100).ConfigureAwait(false);
+            await handler.PerformBuffsAsync().ConfigureAwait(false);
+
+            Assert.That(player.Attributes[Stats.CurrentMana], Is.EqualTo(10));
+            Assert.That(handler.IsSavingForBuff, Is.False);
+        }
+        finally
+        {
+            await player.MagicEffectList.ClearAllEffectsAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// A buff which is missing on a party member holds the attacks as well, unless the party isn't supported.
+    /// </summary>
+    /// <param name="supportParty">Whether the party is supported.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async ValueTask SavesForTheMissingBuffOfAPartyMemberAsync(bool supportParty)
+    {
+        var player = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);
+        var member = await PlayerTestHelper.CreatePlayerAsync(this._gameContext).ConfigureAwait(false);
+        var skill = await AddSelfBuffSkillAsync(player, manaCost: 20, SkillTarget.Explicit).ConfigureAwait(false);
+        player.Attributes![Stats.CurrentHealth] = 100;
+        player.Attributes[Stats.CurrentMana] = 30;
+        var map = CreateMap(1);
+        player.SetCurrentMapSilently(map);
+        member.SetCurrentMapSilently(map);
+        member.Position = player.Position;
+        player.IsAlive = true;
+        member.IsAlive = true;
+        var party = this._gameContext.PartyManager.CreateParty();
+        await party.AddAsync(player).ConfigureAwait(false);
+        await party.AddAsync(member).ConfigureAwait(false);
+        var handler = new BuffHandler(player, new MuHelperSettings { BuffSkill0Id = skill.Number, SupportParty = supportParty });
+
+        try
+        {
+            Assert.That(await handler.PerformBuffsAsync().ConfigureAwait(false), Is.False);
+            await handler.PerformBuffsAsync().ConfigureAwait(false);
+
+            Assert.That(member.MagicEffectList.HasEffect(skill.MagicEffectDef!), Is.False);
+            Assert.That(handler.IsSavingForBuff, Is.EqualTo(supportParty));
+        }
+        finally
+        {
+            await player.MagicEffectList.ClearAllEffectsAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// Tests that a buff isn't cast while the player is stunned or asleep,
     /// like it's the case when a human player casts it.
     /// </summary>
@@ -399,6 +551,49 @@ public class BuffHandlerTests
     private static GameMap CreateMap(short number)
     {
         return new GameMap(new Persistence.BasicModel.GameMapDefinition { Number = number }, TimeSpan.FromMinutes(1), 8);
+    }
+
+    private async ValueTask<(OfflinePlayer Player, Skill InfinityArrow, Skill OtherBuff)> CreateArcherAsync(int mana, bool usesAmmunition = true)
+    {
+        var player = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);
+        var otherBuff = await AddSelfBuffSkillAsync(player, manaCost: 20).ConfigureAwait(false);
+        var infinityArrow = await AddInfinityArrowAsync(player).ConfigureAwait(false);
+        player.Attributes![Stats.CurrentHealth] = 100;
+        player.Attributes[Stats.CurrentMana] = mana;
+        if (usesAmmunition)
+        {
+            player.Attributes.AddElement(new AttributeSystem.ConstantElement(1), Stats.AmmunitionConsumptionRate);
+        }
+
+        return (player, infinityArrow, otherBuff);
+    }
+
+    /// <summary>
+    /// Adds a buff like Infinity Arrow, which costs 50 mana and makes attacks free of ammunition.
+    /// </summary>
+    /// <param name="player">The player who learns it.</param>
+    internal static async ValueTask<Skill> AddInfinityArrowAsync(OfflinePlayer player)
+    {
+        var effect = new Persistence.BasicModel.MagicEffectDefinition
+        {
+            Number = 77,
+            Duration = new Persistence.BasicModel.PowerUpDefinitionValue { ConstantValue = { Value = 600 } },
+        };
+        var boost = new Persistence.BasicModel.PowerUpDefinitionValue();
+        boost.ConstantValue.Value = 0;
+        boost.ConstantValue.AggregateType = AttributeSystem.AggregateType.Multiplicate;
+        effect.PowerUpDefinitions.Add(new Persistence.BasicModel.PowerUpDefinition { TargetAttribute = Stats.AmmunitionConsumptionRate, Boost = boost });
+        var skill = new Persistence.BasicModel.Skill
+        {
+            Number = 77,
+            SkillType = SkillType.Buff,
+            Target = SkillTarget.ImplicitPlayer,
+            MagicEffectDef = effect,
+        };
+        skill.ConsumeRequirements.Add(new Persistence.BasicModel.AttributeRequirement { Attribute = Stats.CurrentMana, MinimumValue = 50 });
+        player.Attributes!.AddElement(new AttributeSystem.ConstantElement(100), Stats.MaximumMana);
+        await player.SkillList!.AddLearnedSkillAsync(skill).ConfigureAwait(false);
+        return skill;
     }
 
     private static async ValueTask<Skill> AddSelfBuffSkillAsync(OfflinePlayer player, int manaCost, SkillTarget target = SkillTarget.ImplicitPlayer)
