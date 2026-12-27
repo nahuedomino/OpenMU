@@ -53,6 +53,40 @@ public class EventScheduleTest
     }
 
     /// <summary>
+    /// A task which is limited to some days is only listed when one of them is in the next 24 hours.
+    /// </summary>
+    /// <param name="allowedDay">The day of November 2026 on which the task is allowed.</param>
+    /// <param name="expectedStarts">The expected number of listed starts.</param>
+    [TestCase(15, 0)]
+    [TestCase(16, 1)]
+    [TestCase(17, 1)]
+    [TestCase(18, 0)]
+    public void OnlyTheAllowedDaysAreListed(int allowedDay, int expectedStarts)
+    {
+        var date = new DateOnly(2026, 11, allowedDay);
+        var configuration = new OneDayConfiguration(date) { TaskDuration = TimeSpan.FromHours(1), Timetable = [new TimeOnly(1, 0)] };
+
+        var starts = EventSchedule.GetStarts(configuration, Now, TimeZoneInfo.Utc);
+        var events = EventSchedule.Build([(typeof(HappyHourPlugIn), configuration)], 0, Now, TimeZoneInfo.Utc);
+
+        Assert.That(starts, Is.EqualTo(Enumerable.Repeat(date.ToDateTime(new TimeOnly(1, 0), DateTimeKind.Utc), expectedStarts)));
+        Assert.That(events, Has.Count.EqualTo(expectedStarts));
+    }
+
+    /// <summary>
+    /// The next start skips the days which aren't allowed, and there's none when the allowed day is over.
+    /// </summary>
+    [Test]
+    public void TheNextStartSkipsDaysWhichAreNotAllowed()
+    {
+        var later = new OneDayConfiguration(new DateOnly(2026, 11, 20)) { Timetable = [new TimeOnly(1, 0)] };
+        var over = new OneDayConfiguration(new DateOnly(2026, 11, 15)) { Timetable = [new TimeOnly(1, 0)] };
+
+        Assert.That(later.GetNextStartUtc(Now, TimeZoneInfo.Utc), Is.EqualTo(new DateTime(2026, 11, 20, 1, 0, 0, DateTimeKind.Utc)));
+        Assert.That(over.GetNextStartUtc(Now, TimeZoneInfo.Utc), Is.Null);
+    }
+
+    /// <summary>
     /// Events of other game servers are left out; the next one comes first; the names are the players' names.
     /// </summary>
     [Test]
@@ -153,5 +187,11 @@ public class EventScheduleTest
     private sealed class WithBosses((int Alive, int Total, string? LastKiller)? status)
     {
         public (int Alive, int Total, string? LastKiller)? GetBossStatus(GameLogic.IGameContext gameContext) => status;
+    }
+
+    private sealed class OneDayConfiguration(DateOnly allowedDay) : PeriodicTaskConfiguration
+    {
+        /// <inheritdoc />
+        public override bool IsAllowedOn(DateOnly date) => date == allowedDay;
     }
 }

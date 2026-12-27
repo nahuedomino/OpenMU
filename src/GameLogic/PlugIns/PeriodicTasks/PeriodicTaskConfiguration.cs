@@ -17,6 +17,11 @@ using MUnique.OpenMU.Interfaces;
 public class PeriodicTaskConfiguration
 {
     /// <summary>
+    /// How many days ahead the next start is searched.
+    /// </summary>
+    private const int MaximumDaysAhead = 7;
+
+    /// <summary>
     /// Gets or sets a time delay.
     /// </summary>
     [Display(ResourceType = typeof(PlugInResources), Name = nameof(PlugInResources.PeriodicTaskConfiguration_PreStartMessageDelay_Name), Order = 1)]
@@ -106,19 +111,33 @@ public class PeriodicTaskConfiguration
     }
 
     /// <summary>
-    /// Gets the next start time of the task, according to the <see cref="Timetable"/>.
+    /// Determines whether the <see cref="Timetable"/> starts the task on the specified day.
+    /// Configurations which are limited to some days override it, so that the schedules don't list a start which never comes.
+    /// </summary>
+    /// <param name="date">The day, in the time zone of the server.</param>
+    /// <returns><c>true</c>, if the timetable applies on the day; otherwise, <c>false</c>.</returns>
+    public virtual bool IsAllowedOn(DateOnly date) => true;
+
+    /// <summary>
+    /// Gets the next start time of the task, according to the <see cref="Timetable"/> and the allowed days.
     /// </summary>
     /// <param name="utcNow">The current time, in UTC.</param>
     /// <param name="serverTimeZone">The time zone of the server, in which the times of the <see cref="Timetable"/> are defined.</param>
-    /// <returns>The next start time, in UTC; or <see langword="null"/>, if the timetable is empty.</returns>
+    /// <returns>The next start time, in UTC; or <see langword="null"/>, if the timetable is empty or no day of the next week is allowed.</returns>
     public DateTime? GetNextStartUtc(DateTime utcNow, TimeZoneInfo serverTimeZone)
     {
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utcNow, serverTimeZone));
         DateTime? result = null;
 
-        // Today, the remaining times of the timetable can still come; otherwise the first one of tomorrow.
-        foreach (var date in new[] { today, today.AddDays(1) })
+        // Today, the remaining times of the timetable can still come; otherwise the first one of the next allowed day.
+        for (var day = 0; day <= MaximumDaysAhead && result is null; day++)
         {
+            var date = today.AddDays(day);
+            if (!this.IsAllowedOn(date))
+            {
+                continue;
+            }
+
             foreach (var time in this.Timetable)
             {
                 var startUtc = TimeZoneInfo.ConvertTimeToUtc(date.ToDateTime(time, DateTimeKind.Unspecified), serverTimeZone);
