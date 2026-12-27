@@ -7,6 +7,7 @@ namespace MUnique.OpenMU.Tests;
 using Moq;
 using MUnique.OpenMU.DataModel.Entities;
 using MUnique.OpenMU.GameLogic;
+using MUnique.OpenMU.GameLogic.Attributes;
 using MUnique.OpenMU.GameLogic.NPC;
 using MUnique.OpenMU.GameLogic.PlayerActions.Quests;
 using BasicModel = MUnique.OpenMU.Persistence.BasicModel;
@@ -137,6 +138,25 @@ public class QuestForwardOnlyTest
         var (repeatablePlayer, _) = await CreatePlayerAsync(repeatable: true, lastFinished: null).ConfigureAwait(false);
         repeatablePlayer.RecordSolvedQuest(repeatablePlayer.OpenedNpc!.Definition.Quests.First());
         Assert.That(repeatablePlayer.SelectedCharacter!.QuestStates, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>
+    /// Tests that a started quest stays in the list of the NPC when the character got above its maximum level, while
+    /// a quest which wasn't started isn't offered above it.
+    /// </summary>
+    /// <param name="isStarted">If set to <c>true</c>, the character started the quest before.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async ValueTask OnlyAStartedQuestStaysAboveItsMaximumLevelAsync(bool isStarted)
+    {
+        var (player, state) = await CreatePlayerAsync(repeatable: false, lastFinished: 25).ConfigureAwait(false);
+        var quest = player.OpenedNpc!.Definition.Quests.First(q => q.Number == 31);
+        player.Attributes![Stats.Level] = 260;
+        quest.MinimumCharacterLevel = 255;
+        quest.MaximumCharacterLevel = 259;
+        state.ActiveQuest = isStarted ? quest : null;
+
+        Assert.That(player.GetAvailableQuestsOfOpenedNpc().Contains(quest), Is.EqualTo(isStarted));
     }
 
     private static async ValueTask<(Player Player, CharacterQuestState State)> CreatePlayerAsync(bool repeatable, short? lastFinished, short[]? solved = null)
