@@ -5,9 +5,10 @@
 namespace MUnique.OpenMU.GameLogic.Offline;
 
 using MUnique.OpenMU.DataModel.Entities;
+using MUnique.OpenMU.GameLogic.Attributes;
 
 /// <summary>
-/// Extensions to check the resources of a player for a skill, without consuming them.
+/// Extensions to check whether a player is able to use a skill, without using it.
 /// </summary>
 internal static class SkillResourceExtensions
 {
@@ -36,4 +37,12 @@ internal static class SkillResourceExtensions
 
         return true;
     }
+
+    /// <summary>
+    /// Determines whether the player is stunned or asleep and can't attack or cast skills.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c>, if the player is stunned or asleep.</returns>
+    internal static bool IsStunnedOrAsleep(this Player player)
+        => player.Attributes is { } attributes && (attributes[Stats.IsStunned] > 0 || attributes[Stats.IsAsleep] > 0);
 }

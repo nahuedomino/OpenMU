@@ -190,6 +190,12 @@ public sealed class CombatHandler
     private bool IsBot => this._player.Account?.IsBot == true;
 
     /// <summary>
+    /// Gets a value indicating whether the player is stunned or asleep, so that it can't attack, like online
+    /// (see <see cref="AttackActionValidator"/>).
+    /// </summary>
+    private bool IsIncapacitated => !this.IsBot && this._player.IsStunnedOrAsleep();
+
+    /// <summary>
     /// Gets a value indicating whether the attacks are paced by the delays of the combo instead of the
     /// attack animations: a longer wait between its skills would exceed the time in which a combo has to be completed.
     /// </summary>
@@ -296,7 +302,7 @@ public sealed class CombatHandler
     /// </summary>
     public async ValueTask PerformAttackBetweenTicksAsync()
     {
-        if (this.IsBot || this.IsSwingInProgress || this.IsPacedByCombo)
+        if (this.IsBot || this.IsSwingInProgress || this.IsPacedByCombo || this.IsIncapacitated)
         {
             return;
         }
@@ -313,6 +319,11 @@ public sealed class CombatHandler
     /// </summary>
     public async ValueTask PerformAttackAsync()
     {
+        if (this.IsIncapacitated)
+        {
+            return;
+        }
+
         var previousTarget = this._currentTarget;
         this.RefreshTarget();
 
@@ -387,7 +398,7 @@ public sealed class CombatHandler
             return;
         }
 
-        if (this.IsSwingInProgress)
+        if (this.IsSwingInProgress || this.IsIncapacitated)
         {
             // Drain Life heals by attacking, so it waits like any other attack.
             return;

@@ -251,6 +251,29 @@ public class OfflineAreaHitsTests
     }
 
     /// <summary>
+    /// A stunned or sleeping player doesn't attack, and continues afterwards.
+    /// </summary>
+    /// <param name="isAsleep">Whether the player sleeps; otherwise it's stunned.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async ValueTask NoAttackWhileStunnedOrAsleepAsync(bool isAsleep)
+    {
+        var (player, handler, counter) = await this.CreateSetupAsync(CreateSkill(41, maximumHits: 1, delayMilliseconds: 0), 1).ConfigureAwait(false);
+        var element = new SimpleElement(1, AggregateType.AddRaw);
+        var attribute = isAsleep ? Stats.IsAsleep : Stats.IsStunned;
+        player.Attributes!.AddElement(element, attribute);
+
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+        await handler.PerformAttackBetweenTicksAsync().ConfigureAwait(false);
+        Assert.That(counter.Hits, Is.Zero);
+        Assert.That(player.Attributes[Stats.CurrentMana], Is.EqualTo(InitialMana));
+
+        player.Attributes.RemoveElement(element, attribute);
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+        Assert.That(counter.Hits, Is.EqualTo(1));
+    }
+
+    /// <summary>
     /// Delayed hits are dropped when the player died in the meantime.
     /// </summary>
     [Test]
