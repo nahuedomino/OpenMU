@@ -118,6 +118,7 @@ public sealed class CombatHandler
     private readonly IMuHelperSettings? _config;
     private readonly MovementHandler _movementHandler;
     private readonly ConditionalSkillSlot[] _conditionalSkillSlots;
+    private readonly OfflineFollowUpHits _followUpHits;
 
     private IAttackable? _currentTarget;
     private int _nearbyMonsterCount;
@@ -146,6 +147,7 @@ public sealed class CombatHandler
         this._player = player;
         this._config = config;
         this._movementHandler = movementHandler;
+        this._followUpHits = new OfflineFollowUpHits(player, this.IsMonsterAttackable);
         this._conditionalSkillSlots = config is null ? [] :
         [
             new ConditionalSkillSlot(config.ActivationSkill1Id, config.Skill1UseTimer, config.DelayMinSkill1, config.Skill1UseCondition, config.Skill1ConditionAttacking, config.Skill1SubCondition),
@@ -163,6 +165,11 @@ public sealed class CombatHandler
     /// so that the next one has to wait.
     /// </summary>
     public bool IsSwingInProgress => this._swingTicks > 0;
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="PerformFollowUpHitsAsync"/> has something to do.
+    /// </summary>
+    public bool HasDueFollowUpHits => this._followUpHits.IsAnyDue;
 
     /// <summary>
     /// Gets the hunting range in tiles.
@@ -266,15 +273,22 @@ public sealed class CombatHandler
     }
 
     /// <summary>
-    /// Lets one tick of <see cref="ClientSwingTime.TickMilliseconds"/> pass for the animation of the last attack.
+    /// Lets one tick of <see cref="ClientSwingTime.TickMilliseconds"/> pass for the animation of the last attack
+    /// and the delayed hits of previous casts.
     /// </summary>
-    public void AdvanceSwing()
+    public void AdvanceTick()
     {
+        this._followUpHits.AdvanceTick();
         if (this._swingTicks > 0)
         {
             this._swingTicks--;
         }
     }
+
+    /// <summary>
+    /// Applies the delayed hits of previous casts which are due, e.g. the second hit of Evil Spirit.
+    /// </summary>
+    public ValueTask PerformFollowUpHitsAsync() => this._followUpHits.ApplyDueHitsAsync();
 
     /// <summary>
     /// Attacks between two regular ticks, when the last attack is over and a target is already in range.
@@ -758,11 +772,19 @@ public sealed class CombatHandler
             .GetAttackablesInRange(target.Position, skill.Range)
             .OfType<Monster>()
             .Where(this.IsMonsterAttackable)
+            .ToList()
             ?? [];
 
-        foreach (var monster in monstersInRange)
+        if (this.IsBot)
         {
-            await monster.AttackByAsync(this._player, skillEntry, isCombo).ConfigureAwait(false);
+            foreach (var monster in monstersInRange)
+            {
+                await monster.AttackByAsync(this._player, skillEntry, isCombo).ConfigureAwait(false);
+            }
+        }
+        else
+        {
+            await this.HitMonstersLikeOnlineAsync(target, monstersInRange, skillEntry, rotationByte, isCombo).ConfigureAwait(false);
         }
 
         // A player target is hit by the area skill as well. Outside of free-for-all events ONLY the
@@ -794,6 +816,32 @@ public sealed class CombatHandler
                 await player.AttackByAsync(this._player, skillEntry, isCombo).ConfigureAwait(false);
             }
         }
+    }
+
+    /// <summary>
+    /// MU Volta: hits every monster once, and those which a connected player would hit several times with the same
+    /// cast as often as online (see <see cref="OfflineFollowUpHits"/>).
+    /// </summary>
+    private async ValueTask HitMonstersLikeOnlineAsync(IAttackable target, IReadOnlyCollection<Monster> monsters, SkillEntry skillEntry, byte rotation, bool isCombo)
+    {
+        var skill = skillEntry.Skill!;
+        var projectileHits = this._followUpHits.GetProjectileHits(skillEntry, target, rotation);
+        var streakTargets = this._followUpHits.SelectStreakTargets(skill, target, monsters);
+        foreach (var monster in monsters)
+        {
+            if (!streakTargets.Contains(monster))
+            {
+                await monster.AttackByAsync(this._player, skillEntry, isCombo).ConfigureAwait(false);
+                continue;
+            }
+
+            for (var hit = 1; hit <= skill.NumberOfHitsPerAttack; hit++)
+            {
+                await monster.AttackByAsync(this._player, skillEntry, isCombo, 1.0, hit == skill.NumberOfHitsPerAttack).ConfigureAwait(false);
+            }
+        }
+
+        await this._followUpHits.StartAsync(skillEntry, target, rotation, isCombo, projectileHits).ConfigureAwait(false);
     }
 
     private async ValueTask ExecuteTargetedSkillAttackAsync(IAttackable target, Skill skill)

@@ -104,6 +104,47 @@ public class AreaSkillAttackAction
         return true;
     }
 
+    /// <summary>
+    /// Counts how often each target is hit by the projectiles of one cast. Each projectile hits the nearest
+    /// target in its lane.
+    /// </summary>
+    /// <param name="player">The attacker.</param>
+    /// <param name="skillEntry">The skill entry of a skill with several projectiles.</param>
+    /// <param name="targets">The targets of the cast.</param>
+    /// <param name="rotation">The rotation of the attack.</param>
+    /// <returns>The number of hits of each hit target.</returns>
+    internal static IReadOnlyDictionary<IAttackable, int> CountProjectileHits(Player player, SkillEntry skillEntry, IEnumerable<IAttackable> targets, byte rotation)
+    {
+        var result = new Dictionary<IAttackable, int>();
+        if (skillEntry.Skill is not { AreaSkillSettings: { } settings } skill)
+        {
+            return result;
+        }
+
+        var filter = AreaSkillTargetSelector.GetLaneFilter(settings);
+        var extraProjectiles = DeferredHitScheduler.GetExtraProjectiles(player, skillEntry, settings);
+        var orderedTargets = targets.OrderBy(target => player.GetDistanceTo(target)).ToList();
+        for (var projectileIndex = 0; projectileIndex < settings.ProjectileCount + extraProjectiles; projectileIndex++)
+        {
+            if (orderedTargets.Find(target => IsTargetAvailable(target, player, skill, filter, rotation, projectileIndex, extraProjectiles)) is { } hitTarget)
+            {
+                result[hitTarget] = result.GetValueOrDefault(hitTarget) + 1;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Rolls whether a further attack round of a cast hits a target at the specified distance.
+    /// </summary>
+    /// <param name="settings">The area skill settings.</param>
+    /// <param name="distance">The distance between attacker and target.</param>
+    /// <param name="attackRound">The attack round, starting at 0 for the first hit.</param>
+    /// <returns><c>true</c> if the target is hit.</returns>
+    internal static bool RollHitChance(AreaSkillSettings settings, double distance, int attackRound)
+        => RollHitChance(settings, distance, attackRound, 0, int.MaxValue);
+
     private static bool AreaSkillSettingsAreDefault([NotNullWhen(true)] AreaSkillSettings? settings)
     {
         if (settings is null)

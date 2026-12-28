@@ -117,13 +117,13 @@ public class OfflineAttackPaceTests
 
         for (var tick = 1; tick <= 4; tick++)
         {
-            handler.AdvanceSwing();
+            handler.AdvanceTick();
             await handler.PerformAttackAsync().ConfigureAwait(false);
             await handler.PerformAttackBetweenTicksAsync().ConfigureAwait(false);
             Assert.That(CastsOf(player), Is.EqualTo(1), $"tick {tick}");
         }
 
-        handler.AdvanceSwing();
+        handler.AdvanceTick();
         await handler.PerformAttackBetweenTicksAsync().ConfigureAwait(false);
         Assert.That(CastsOf(player), Is.EqualTo(2));
     }

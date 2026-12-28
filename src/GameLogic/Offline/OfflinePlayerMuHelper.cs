@@ -139,20 +139,21 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         await Task.Delay(Rand.NextInt(0, 500), cancellationToken).ConfigureAwait(false);
 
         // Everything runs at every second tick (500 ms). The ticks in between are only there for the attacks of a
-        // player's session, whose duration is a multiple of the shorter tick (see ClientSwingTime).
+        // player's session and their delayed hits, whose timing is a multiple of the shorter tick (see ClientSwingTime).
         var isRegularTick = false;
         while (await this._timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            this._combatHandler.AdvanceSwing();
+            this._combatHandler.AdvanceTick();
             isRegularTick = !isRegularTick;
             if (isRegularTick)
             {
                 await this.SafeTickAsync(this.TickAsync, cancellationToken).ConfigureAwait(false);
             }
-            else if (this._isAttackAllowedBetweenTicks && !this._combatHandler.IsSwingInProgress && this._player.Account?.IsBot != true)
+            else if (this._combatHandler.HasDueFollowUpHits
+                     || (this._isAttackAllowedBetweenTicks && !this._combatHandler.IsSwingInProgress && this._player.Account?.IsBot != true))
             {
-                await this.SafeTickAsync(this.AttackBetweenTicksAsync, cancellationToken).ConfigureAwait(false);
+                await this.SafeTickAsync(this.CombatTickAsync, cancellationToken).ConfigureAwait(false);
             }
         }
     }
@@ -179,17 +180,20 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         }
     }
 
-    private async ValueTask AttackBetweenTicksAsync(CancellationToken cancellationToken)
+    private async ValueTask CombatTickAsync(CancellationToken cancellationToken)
     {
         if (this._isDead
             || cancellationToken.IsCancellationRequested
-            || this._player.IsWalking
             || this._player.PlayerState.CurrentState != PlayerState.EnteredWorld)
         {
             return;
         }
 
-        await this._combatHandler.PerformAttackBetweenTicksAsync().ConfigureAwait(false);
+        await this._combatHandler.PerformFollowUpHitsAsync().ConfigureAwait(false);
+        if (this._isAttackAllowedBetweenTicks && !this._player.IsWalking)
+        {
+            await this._combatHandler.PerformAttackBetweenTicksAsync().ConfigureAwait(false);
+        }
     }
 
     private async ValueTask TickAsync(CancellationToken cancellationToken)
@@ -215,6 +219,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             return;
         }
 
+        await this._combatHandler.PerformFollowUpHitsAsync().ConfigureAwait(false);
         if (!await this._zenHandler.DeductZenAsync().ConfigureAwait(false))
         {
             if (this._player.Account?.LoginName is { } loginName)
