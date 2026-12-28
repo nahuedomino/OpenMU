@@ -49,6 +49,10 @@ public partial class EditAccount : EditBase
     /// <inheritdoc />
     protected override async ValueTask LoadOwnerAsync(CancellationToken cancellationToken)
     {
+        // The data source is shared by all sessions, but the game changes the accounts directly in the database.
+        // Without a new context, this page could show outdated data, or fail to load when an item moved between
+        // two accounts which were opened before. Pending changes of other pages are kept.
+        await this.AccountData.InvalidateAsync().ConfigureAwait(true);
         await this.AccountData.GetOwnerAsync(this.AccountId, cancellationToken).ConfigureAwait(true);
     }
 }
