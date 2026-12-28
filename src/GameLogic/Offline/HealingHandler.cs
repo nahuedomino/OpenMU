@@ -54,48 +54,141 @@ public sealed class HealingHandler
 
     private readonly OfflinePlayer _player;
     private readonly IMuHelperSettings? _config;
+    private readonly CombatHandler? _combatHandler;
+
+    /// <summary>The party member who is checked first for the next heal, so that everyone gets a turn.</summary>
+    private int _nextPartyMemberIndex;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="HealingHandler"/> class.
     /// </summary>
     /// <param name="player">The offline player.</param>
     /// <param name="config">The MU helper settings.</param>
-    public HealingHandler(OfflinePlayer player, IMuHelperSettings? config)
+    /// <param name="combatHandler">The combat handler, whose attacks take turns with the heals.</param>
+    public HealingHandler(OfflinePlayer player, IMuHelperSettings? config, CombatHandler? combatHandler = null)
     {
         this._player = player;
         this._config = config;
+        this._combatHandler = combatHandler;
     }
 
     /// <summary>
     /// Performs health recovery actions for the player and their party.
     /// </summary>
-    public async ValueTask PerformHealthRecoveryAsync()
+    /// <returns>
+    /// <c>false</c>, if a heal is needed but has to wait until the last attack or cast is over. The other
+    /// actions wait for it then, as in the MU Helper of the client.
+    /// </returns>
+    public async ValueTask<bool> PerformHealthRecoveryAsync()
     {
         if (this._config is null || this._player.Attributes is null)
+        {
+            return true;
+        }
+
+        if (this._player.Account?.IsBot == true)
+        {
+            await this.PerformBotHealingAsync().ConfigureAwait(false);
+            return true;
+        }
+
+        // Potions never wait for anything.
+        await this.UsePotionsAsync().ConfigureAwait(false);
+        return await this.PerformHealCastAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// MU Volta: casts one heal like a connected player would: it costs mana, takes the time of a cast,
+    /// and heals one character.
+    /// </summary>
+    private async ValueTask<bool> PerformHealCastAsync()
+    {
+        if (this._player.IsStunnedOrAsleep()
+            || this.FindHealthHealSkill() is not { } healSkill
+            || this.FindHealTarget(healSkill) is not { } target
+            || !this._player.HasEnoughResources(healSkill))
+        {
+            return true;
+        }
+
+        if (this._combatHandler?.IsSwingInProgress == true)
+        {
+            return false;
+        }
+
+        if (await this._player.TryConsumeForSkillAsync(healSkill).ConfigureAwait(false))
+        {
+            this._combatHandler?.StartSwing(healSkill.Skill);
+            await this.HealAsync(target, healSkill).ConfigureAwait(false);
+        }
+
+        return true;
+    }
+
+    private Player? FindHealTarget(SkillEntry healSkill)
+    {
+        if (this._config!.AutoHeal && this.IsHealthBelowThreshold(this._player, this._config.HealThresholdPercent))
+        {
+            return this._player;
+        }
+
+        if (!this._config.AutoHealParty || this._player.Party is not { } party)
+        {
+            return null;
+        }
+
+        var members = party.PartyList.OfType<Player>().ToList();
+        for (var i = 0; i < members.Count; i++)
+        {
+            var index = (this._nextPartyMemberIndex + i) % members.Count;
+            if (this.NeedsPartyHeal(members[index], healSkill))
+            {
+                this._nextPartyMemberIndex = this._combatHandler?.IsSwingInProgress == true ? index : index + 1;
+                return members[index];
+            }
+        }
+
+        return null;
+    }
+
+    private async ValueTask PerformBotHealingAsync()
+    {
+        var healSkill = this.FindHealthHealSkill();
+        if (healSkill is not null
+            && this._config!.AutoHeal
+            && this.IsHealthBelowThreshold(this._player, this._config.HealThresholdPercent))
+        {
+            await this.HealAsync(this._player, healSkill).ConfigureAwait(false);
+        }
+        else
+        {
+            await this.UsePotionsAsync().ConfigureAwait(false);
+        }
+
+        if (healSkill is null || !this._config!.AutoHealParty || this._player.Party is not { } party)
         {
             return;
         }
 
-        await this.PerformSelfHealingAsync().ConfigureAwait(false);
-
-        await this.PerformPartyHealingAsync().ConfigureAwait(false);
-    }
-
-    private async ValueTask PerformSelfHealingAsync()
-    {
-        if (this.IsHealthBelowThreshold(this._player, this._config!.HealThresholdPercent))
+        foreach (var member in party.PartyList.OfType<Player>())
         {
-            var healSkill = this.FindHealthHealSkill();
-            if (healSkill is not null && this._config.AutoHeal)
+            if (this.NeedsPartyHeal(member, healSkill))
             {
-                await this._player.ForEachWorldObserverAsync<IShowSkillAnimationPlugIn>(
-                    p => p.ShowSkillAnimationAsync(this._player, this._player, healSkill.Skill!, true),
-                    includeThis: true).ConfigureAwait(false);
-                await this._player.ApplyRegenerationAsync(this._player, healSkill).ConfigureAwait(false);
-                return;
+                await this.HealAsync(member, healSkill).ConfigureAwait(false);
             }
         }
+    }
 
+    private async ValueTask HealAsync(Player target, SkillEntry healSkill)
+    {
+        await this._player.ForEachWorldObserverAsync<IShowSkillAnimationPlugIn>(
+            p => p.ShowSkillAnimationAsync(this._player, target, healSkill.Skill!, true),
+            includeThis: true).ConfigureAwait(false);
+        await target.ApplyRegenerationAsync(this._player, healSkill).ConfigureAwait(false);
+    }
+
+    private async ValueTask UsePotionsAsync()
+    {
         if (this._config!.UseHealPotion && this.IsHealthBelowThreshold(this._player, this._config.PotionThresholdPercent))
         {
             await this.UseHealthPotionAsync().ConfigureAwait(false);
@@ -107,6 +200,18 @@ public sealed class HealingHandler
             await this.UsePotionAsync(ManaPotionPriority).ConfigureAwait(false);
         }
     }
+
+    /// <summary>
+    /// Determines whether the party member needs a heal and is in reach.
+    /// Like a player healing by hand, the skill's own reach counts, not the hunting range of the helper:
+    /// a support character with a small hunting range would otherwise never heal anyone.
+    /// </summary>
+    private bool NeedsPartyHeal(Player member, SkillEntry healSkill)
+        => member != this._player
+           && member.IsActive()
+           && member.CurrentMap == this._player.CurrentMap
+           && this._player.IsInRange(member, healSkill.Skill!.Range + SupportSkillRangeTolerance)
+           && this.IsHealthBelowThreshold(member, this._config!.HealPartyThresholdPercent);
 
     private bool IsManaBelowThreshold()
     {

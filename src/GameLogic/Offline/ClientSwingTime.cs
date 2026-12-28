@@ -205,7 +205,7 @@ internal static class ClientSwingTime
             case 264:
                 return new(10, 0.30, 0.002, SpeedSource.Attack);
             default:
-                return skill.DamageType is DamageType.Wizardry or DamageType.Curse
+                return skill.DamageType is DamageType.Wizardry or DamageType.Curse || skill.SkillType is SkillType.Regeneration
                     ? GetMagicSwing(player, mount)
                     : GetRegularSwing(player);
         }

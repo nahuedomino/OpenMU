@@ -168,6 +168,111 @@ public class HealingHandlerTests
         Assert.That(member.Attributes[Stats.CurrentShield], Is.EqualTo(0));
     }
 
+    /// <summary>
+    /// MU Volta: a heal costs mana and takes the time of a cast, during which nothing else is cast.
+    /// </summary>
+    [Test]
+    public async ValueTask HealCostsManaAndTimeAsync()
+    {
+        var (player, combat, handler) = await this.CreateHealerAsync().ConfigureAwait(false);
+
+        Assert.That(await handler.PerformHealthRecoveryAsync().ConfigureAwait(false), Is.True);
+        Assert.That(player.Attributes![Stats.CurrentMana], Is.EqualTo(80));
+        Assert.That(combat.IsSwingInProgress, Is.True);
+
+        player.Attributes[Stats.CurrentHealth] = 1;
+        Assert.That(await handler.PerformHealthRecoveryAsync().ConfigureAwait(false), Is.False, "the attack has to wait for the next heal");
+        Assert.That(player.Attributes[Stats.CurrentHealth], Is.EqualTo(1));
+
+        while (combat.IsSwingInProgress)
+        {
+            combat.AdvanceTick();
+        }
+
+        Assert.That(await handler.PerformHealthRecoveryAsync().ConfigureAwait(false), Is.True);
+        Assert.That(player.Attributes[Stats.CurrentHealth], Is.GreaterThan(1));
+        Assert.That(player.Attributes[Stats.CurrentMana], Is.EqualTo(60));
+    }
+
+    /// <summary>
+    /// MU Volta: without enough mana or while being stunned nothing is healed, but the other actions go on.
+    /// </summary>
+    /// <param name="isStunned">Whether the player is stunned; otherwise it has not enough mana.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async ValueTask NoHealWithoutManaOrWhileStunnedAsync(bool isStunned)
+    {
+        var (player, combat, handler) = await this.CreateHealerAsync().ConfigureAwait(false);
+        if (isStunned)
+        {
+            player.Attributes!.AddElement(new AttributeSystem.SimpleElement(1, AttributeSystem.AggregateType.AddRaw), Stats.IsStunned);
+        }
+        else
+        {
+            player.Attributes![Stats.CurrentMana] = 19;
+        }
+
+        Assert.That(await handler.PerformHealthRecoveryAsync().ConfigureAwait(false), Is.True);
+        Assert.That(player.Attributes[Stats.CurrentHealth], Is.EqualTo(1));
+        Assert.That(combat.IsSwingInProgress, Is.False);
+    }
+
+    /// <summary>
+    /// MU Volta: party members are healed one after another, each with an own cast.
+    /// </summary>
+    [Test]
+    public async ValueTask PartyMembersAreHealedOneByOneAsync()
+    {
+        var (player, combat, handler) = await this.CreateHealerAsync(healParty: true).ConfigureAwait(false);
+        player.Attributes![Stats.CurrentHealth] = player.Attributes[Stats.MaximumHealth];
+        var map = CreateMap(1);
+        var party = this._gameContext.PartyManager.CreateParty();
+        var members = new List<Player>();
+        player.SetCurrentMapSilently(map);
+        player.IsAlive = true;
+        await party.AddAsync(player).ConfigureAwait(false);
+        for (var i = 0; i < 2; i++)
+        {
+            var member = await PlayerTestHelper.CreatePlayerAsync(this._gameContext).ConfigureAwait(false);
+            member.SetCurrentMapSilently(map);
+            member.Position = player.Position;
+            member.IsAlive = true;
+            member.Attributes![Stats.CurrentHealth] = 1;
+            await party.AddAsync(member).ConfigureAwait(false);
+            members.Add(member);
+        }
+
+        await handler.PerformHealthRecoveryAsync().ConfigureAwait(false);
+        Assert.That(members.Count(m => m.Attributes![Stats.CurrentHealth] > 1), Is.EqualTo(1));
+
+        while (combat.IsSwingInProgress)
+        {
+            combat.AdvanceTick();
+        }
+
+        // Even when the first one needs a heal again, it's the turn of the other one.
+        members.ForEach(m => m.Attributes![Stats.CurrentHealth] = Math.Min(2, m.Attributes[Stats.CurrentHealth]));
+        await handler.PerformHealthRecoveryAsync().ConfigureAwait(false);
+        Assert.That(members.Select(m => m.Attributes![Stats.CurrentHealth]).Order().First(), Is.EqualTo(2));
+        Assert.That(player.Attributes[Stats.CurrentMana], Is.EqualTo(60));
+    }
+
+    /// <summary>
+    /// Bots keep healing without costs and without waiting.
+    /// </summary>
+    [Test]
+    public async ValueTask BotsHealAsBeforeAsync()
+    {
+        var (player, combat, handler) = await this.CreateHealerAsync().ConfigureAwait(false);
+        player.Account!.IsBot = true;
+
+        await handler.PerformHealthRecoveryAsync().ConfigureAwait(false);
+
+        Assert.That(player.Attributes![Stats.CurrentHealth], Is.GreaterThan(1));
+        Assert.That(player.Attributes[Stats.CurrentMana], Is.EqualTo(100));
+        Assert.That(combat.IsSwingInProgress, Is.False);
+    }
+
     private static GameMap CreateMap(short number)
     {
         return new GameMap(new Persistence.BasicModel.GameMapDefinition { Number = number }, TimeSpan.FromMinutes(1), 8);
@@ -190,6 +295,22 @@ public class HealingHandlerTests
             MagicEffectDef = magicEffect,
         };
         await player.SkillList!.AddLearnedSkillAsync(skill).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Creates a player with 1 health and 100 mana, whose Heal costs 20 mana.
+    /// </summary>
+    private async ValueTask<(OfflinePlayer Player, CombatHandler Combat, HealingHandler Handler)> CreateHealerAsync(bool healParty = false)
+    {
+        var player = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);
+        await AddRegenerationSkillAsync(player, 26, Stats.CurrentHealth, range: 6).ConfigureAwait(false);
+        player.SkillList!.GetSkill(26)!.Skill!.ConsumeRequirements.Add(
+            new Persistence.BasicModel.AttributeRequirement { Attribute = Stats.CurrentMana, MinimumValue = 20 });
+        player.Attributes![Stats.CurrentHealth] = 1;
+        player.Attributes[Stats.CurrentMana] = 100;
+        var config = new MuHelperSettings { AutoHeal = true, HealThresholdPercent = 80, AutoHealParty = healParty, HealPartyThresholdPercent = 80 };
+        var combat = new CombatHandler(player, config, new MovementHandler(player, config));
+        return (player, combat, new HealingHandler(player, config, combat));
     }
 
     private async ValueTask<OfflinePlayer> CreateOfflinePlayerAsync()
