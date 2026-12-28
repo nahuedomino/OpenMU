@@ -34,11 +34,17 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     private readonly AmmunitionHandler _ammunitionHandler;
     private readonly CancellationTokenSource _cts = new();
     private readonly EventHandler<DeathInformation> _deathHandler;
-    private readonly PeriodicTimer _timer = new(TimeSpan.FromMilliseconds(500));
+    private readonly PeriodicTimer _timer = new(TimeSpan.FromMilliseconds(ClientSwingTime.TickMilliseconds));
 
     private Task? _loopTask;
 
     private bool _isDead;
+
+    /// <summary>
+    /// A value indicating whether the last regular tick got as far as the attack, so nothing with a higher priority
+    /// (e.g. a buff or the way back to the hunting spot) is pending and attacks may follow between the regular ticks.
+    /// </summary>
+    private bool _isAttackAllowedBetweenTicks;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="OfflinePlayerMuHelper"/> class.
@@ -132,14 +138,26 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         // same 500ms boundary - smoother server load and less robotic synchrony between them.
         await Task.Delay(Rand.NextInt(0, 500), cancellationToken).ConfigureAwait(false);
 
+        // Everything runs at every second tick (500 ms). The ticks in between are only there for the attacks of a
+        // player's session, whose duration is a multiple of the shorter tick (see ClientSwingTime).
+        var isRegularTick = false;
         while (await this._timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            await this.SafeTickAsync(cancellationToken).ConfigureAwait(false);
+            this._combatHandler.AdvanceSwing();
+            isRegularTick = !isRegularTick;
+            if (isRegularTick)
+            {
+                await this.SafeTickAsync(this.TickAsync, cancellationToken).ConfigureAwait(false);
+            }
+            else if (this._isAttackAllowedBetweenTicks && !this._combatHandler.IsSwingInProgress && this._player.Account?.IsBot != true)
+            {
+                await this.SafeTickAsync(this.AttackBetweenTicksAsync, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 
-    private async Task SafeTickAsync(CancellationToken cancellationToken)
+    private async Task SafeTickAsync(Func<CancellationToken, ValueTask> tickAsync, CancellationToken cancellationToken)
     {
         try
         {
@@ -147,7 +165,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             // (loot pickup, combat ammo/pet destruction, queued equip/jewel actions) never overlap
             // this bot's periodic progress save, which runs on a separate timer. The tick has no
             // internal delays, so the lock is held only for its brief duration.
-            await this._player.RunPersistenceExclusiveAsync(() => this.TickAsync(cancellationToken)).ConfigureAwait(false);
+            await this._player.RunPersistenceExclusiveAsync(() => tickAsync(cancellationToken)).ConfigureAwait(false);
             this._player.OnAiTickSucceeded();
         }
         catch (OperationCanceledException)
@@ -161,8 +179,23 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         }
     }
 
+    private async ValueTask AttackBetweenTicksAsync(CancellationToken cancellationToken)
+    {
+        if (this._isDead
+            || cancellationToken.IsCancellationRequested
+            || this._player.IsWalking
+            || this._player.PlayerState.CurrentState != PlayerState.EnteredWorld)
+        {
+            return;
+        }
+
+        await this._combatHandler.PerformAttackBetweenTicksAsync().ConfigureAwait(false);
+    }
+
     private async ValueTask TickAsync(CancellationToken cancellationToken)
     {
+        this._isAttackAllowedBetweenTicks = false;
+
         // Actions queued from outside the tick (e.g. skill learning on level-up) run here, serialized
         // with the combat handler - so nothing mutates the skill list while combat is enumerating it.
         await this._player.DrainPendingBotActionsAsync().ConfigureAwait(false);
@@ -228,6 +261,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
 
         // MU Volta: put the next arrow or bolt stack into the hand when the equipped one ran out.
         await this._ammunitionHandler.RefillAsync().ConfigureAwait(false);
+        this._isAttackAllowedBetweenTicks = true;
         await this._combatHandler.PerformAttackAsync().ConfigureAwait(false);
     }
 

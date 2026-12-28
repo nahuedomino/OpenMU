@@ -132,6 +132,9 @@ public sealed class CombatHandler
 
     private DateTime _engageAtUtc = DateTime.MinValue;
 
+    /// <summary>The remaining ticks (see <see cref="ClientSwingTime"/>) until the last attack of a player's session is over.</summary>
+    private int _swingTicks;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="CombatHandler"/> class.
     /// </summary>
@@ -156,6 +159,12 @@ public sealed class CombatHandler
     public int SkillCooldownTicks => this._skillCooldownTicks;
 
     /// <summary>
+    /// Gets a value indicating whether the client would still play the animation of the last attack,
+    /// so that the next one has to wait.
+    /// </summary>
+    public bool IsSwingInProgress => this._swingTicks > 0;
+
+    /// <summary>
     /// Gets the hunting range in tiles.
     /// </summary>
     public byte HuntingRange => CalculateHuntingRange(this._config);
@@ -172,6 +181,12 @@ public sealed class CombatHandler
     /// moved into this handler.
     /// </summary>
     private bool IsBot => this._player.Account?.IsBot == true;
+
+    /// <summary>
+    /// Gets a value indicating whether the attacks are paced by the delays of the combo instead of the
+    /// attack animations: a longer wait between its skills would exceed the time in which a combo has to be completed.
+    /// </summary>
+    private bool IsPacedByCombo => this._config?.UseCombo == true && this.GetConfiguredComboSkillIds().Count >= MinComboSkillCount;
 
     /// <summary>
     /// Calculates the hunting range in tiles from the specified configuration.
@@ -251,6 +266,35 @@ public sealed class CombatHandler
     }
 
     /// <summary>
+    /// Lets one tick of <see cref="ClientSwingTime.TickMilliseconds"/> pass for the animation of the last attack.
+    /// </summary>
+    public void AdvanceSwing()
+    {
+        if (this._swingTicks > 0)
+        {
+            this._swingTicks--;
+        }
+    }
+
+    /// <summary>
+    /// Attacks between two regular ticks, when the last attack is over and a target is already in range.
+    /// It never moves the player: walking keeps the rhythm of the regular ticks.
+    /// </summary>
+    public async ValueTask PerformAttackBetweenTicksAsync()
+    {
+        if (this.IsBot || this.IsSwingInProgress || this.IsPacedByCombo)
+        {
+            return;
+        }
+
+        this.RefreshTarget();
+        if (this._currentTarget is { } target && this.IsTargetInAttackRange(target, this.GetEffectiveAttackRange()))
+        {
+            await this.ExecuteAttackAsync(target).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// Performs combat attacks on targets.
     /// </summary>
     public async ValueTask PerformAttackAsync()
@@ -266,7 +310,7 @@ public sealed class CombatHandler
         // A human doesn't strike the very same instant a new target appears: give each fresh target a
         // small randomized reaction delay (the bot faces it, then engages) - the perfectly metronomic
         // instant-strike cadence is one of the clearest bot giveaways. Only bots pay for the disguise:
-        // a player's own offline session must hunt exactly as fast as it always did.
+        // a player's own offline session attacks as fast as its connected client would (see StartSwing).
         if (this.IsBot)
         {
             if (!ReferenceEquals(previousTarget, this._currentTarget))
@@ -304,6 +348,11 @@ public sealed class CombatHandler
 
         this._approachFailures = 0;
 
+        if (this.IsSwingInProgress)
+        {
+            return;
+        }
+
         if (this._config?.UseCombo == true)
         {
             await this.ExecuteComboAttackAsync().ConfigureAwait(false);
@@ -321,6 +370,12 @@ public sealed class CombatHandler
     {
         if (this._config is null || this._player.Attributes is null || !this._config.UseDrainLife)
         {
+            return;
+        }
+
+        if (this.IsSwingInProgress)
+        {
+            // Drain Life heals by attacking, so it waits like any other attack.
             return;
         }
 
@@ -479,10 +534,18 @@ public sealed class CombatHandler
 
         if (skillEntry?.Skill is not { } skill)
         {
+            this.StartSwing(null);
             await this.ExecutePhysicalAttackAsync(target).ConfigureAwait(false);
             return;
         }
 
+        if (!this._player.HasEnoughResources(skillEntry))
+        {
+            // Nothing is cast, so there is no animation to wait for.
+            return;
+        }
+
+        this.StartSwing(skill);
         if (skill.SkillType is SkillType.AreaSkillAutomaticHits or SkillType.AreaSkillExplicitTarget or SkillType.AreaSkillExplicitHits)
         {
             await this.ExecuteAreaSkillAttackAsync(target, skillEntry, isCombo).ConfigureAwait(false);
@@ -490,6 +553,18 @@ public sealed class CombatHandler
         else
         {
             await this.ExecuteTargetedSkillAttackAsync(target, skill).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Starts to wait for as long as the client would play the animation of the attack. Bots keep attacking at
+    /// every regular tick, and combos keep their own delays.
+    /// </summary>
+    private void StartSwing(Skill? skill)
+    {
+        if (!this.IsBot && !this.IsPacedByCombo)
+        {
+            this._swingTicks = ClientSwingTime.GetTicks(this._player, skill);
         }
     }
 
