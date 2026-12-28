@@ -145,6 +145,13 @@ public sealed class RecordingViewPlugInContainer :
     }
 
     /// <inheritdoc />
+    public ValueTask WhisperNotDeliveredAsync(bool receiverExists)
+    {
+        this.Log.Append("whisper_not_delivered", new ActorEventField("receiver_exists", receiverExists));
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
     public ValueTask ChatMessageAsync(string message, string sender, ChatMessageType type)
     {
         this.Log.Append(

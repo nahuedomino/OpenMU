@@ -38,6 +38,12 @@ public class FriendServerInMemoryContext : InMemoryContext, IFriendServerContext
     }
 
     /// <inheritdoc/>
+    public async ValueTask<bool> CharacterExistsIgnoringCaseAsync(string characterName)
+    {
+        return (await this.Provider.GetRepository<Character>().GetAllAsync().ConfigureAwait(false)).Any(character => string.Equals(character.Name, characterName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <inheritdoc/>
     public async ValueTask<Friend?> GetFriendByNamesAsync(string characterName, string friendName)
     {
         var friendId = (await this.Provider.GetRepository<Character>().GetAllAsync().ConfigureAwait(false)).FirstOrDefault(character => character.Name == friendName)?.Id;

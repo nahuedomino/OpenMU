@@ -5,6 +5,7 @@
 namespace MUnique.OpenMU.GameLogic.PlayerActions.Chat;
 
 using System.ComponentModel;
+using MUnique.OpenMU.GameLogic.Offline;
 using MUnique.OpenMU.GameLogic.PlugIns;
 using MUnique.OpenMU.GameLogic.Views;
 
@@ -17,15 +18,27 @@ public class ChatMessageWhisperProcessor : BannableChatMessageBaseProcessor
     public override async ValueTask SubclassProcessMessageAsync(Player sender, (string Message, string PlayerName) content)
     {
         var whisperReceiver = sender.GameContext.GetPlayerByCharacterName(content.PlayerName);
-        if (whisperReceiver != null)
+
+        // Nobody reads the messages of a character which levels offline.
+        if (whisperReceiver is null or OfflinePlayer)
         {
-            var eventArgs = new CancelEventArgs();
-            sender.GameContext.PlugInManager.GetPlugInPoint<IWhisperMessageReceivedPlugIn>()?.WhisperMessageReceived(sender, whisperReceiver, content.Message, eventArgs);
-            if (!eventArgs.Cancel)
-            {
-                await whisperReceiver.InvokeViewPlugInAsync<IChatViewPlugIn>(p => p.ChatMessageAsync(content.Message, sender.SelectedCharacter!.Name, ChatMessageType.Whisper)).ConfigureAwait(false);
-                await sender.NotifyChatMessageSentAsync(content.Message, ChatMessageType.Whisper, whisperReceiver).ConfigureAwait(false);
-            }
+            var receiverExists = whisperReceiver is not null || await CharacterExistsAsync(sender, content.PlayerName).ConfigureAwait(false);
+            await sender.InvokeViewPlugInAsync<IChatViewPlugIn>(p => p.WhisperNotDeliveredAsync(receiverExists)).ConfigureAwait(false);
+            return;
         }
+
+        var eventArgs = new CancelEventArgs();
+        sender.GameContext.PlugInManager.GetPlugInPoint<IWhisperMessageReceivedPlugIn>()?.WhisperMessageReceived(sender, whisperReceiver, content.Message, eventArgs);
+        if (!eventArgs.Cancel)
+        {
+            await whisperReceiver.InvokeViewPlugInAsync<IChatViewPlugIn>(p => p.ChatMessageAsync(content.Message, sender.SelectedCharacter!.Name, ChatMessageType.Whisper)).ConfigureAwait(false);
+            await sender.NotifyChatMessageSentAsync(content.Message, ChatMessageType.Whisper, whisperReceiver).ConfigureAwait(false);
+        }
+    }
+
+    private static async ValueTask<bool> CharacterExistsAsync(Player sender, string characterName)
+    {
+        using var context = sender.GameContext.PersistenceContextProvider.CreateNewFriendServerContext();
+        return await context.CharacterExistsIgnoringCaseAsync(characterName).ConfigureAwait(false);
     }
 }

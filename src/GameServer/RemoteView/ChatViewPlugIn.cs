@@ -7,6 +7,7 @@ namespace MUnique.OpenMU.GameServer.RemoteView;
 using System.Runtime.InteropServices;
 using MUnique.OpenMU.GameLogic.Discord;
 using MUnique.OpenMU.GameLogic.Views;
+using MUnique.OpenMU.Network;
 using MUnique.OpenMU.Network.Packets.ServerToClient;
 using MUnique.OpenMU.PlugIns;
 
@@ -32,6 +33,17 @@ public class ChatViewPlugIn : IChatViewPlugIn
     /// The prefix of a chat message to the alliance.
     /// </summary>
     private const string AllianceMessagePrefix = "@@";
+
+    /// <summary>
+    /// The result of a whisper to a character whose player isn't connected.
+    /// </summary>
+    private const byte WhisperReceiverOffline = 0;
+
+    /// <summary>
+    /// The result of a whisper to a name which no character has. It's an addition to the values of
+    /// <see cref="WhisperResult"/>; a client which doesn't know it shows nothing.
+    /// </summary>
+    private const byte WhisperReceiverDoesNotExist = 2;
 
     private readonly RemotePlayer _player;
 
@@ -59,6 +71,29 @@ public class ChatViewPlugIn : IChatViewPlugIn
         }
 
         await this._player.Connection.SendChatMessageAsync(ConvertChatMessageType(type), sender, message).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask WhisperNotDeliveredAsync(bool receiverExists)
+    {
+        if (this._player.Connection is not { } connection)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = WhisperResultRef.Length;
+            var span = connection.Output.GetSpan(length)[..length];
+            _ = new WhisperResultRef(span);
+
+            // The whole byte is written: setting WhisperResult.Success only changes its lowest bit,
+            // the others would keep what was in the buffer before, and the client compares the byte.
+            span[3] = receiverExists ? WhisperReceiverOffline : WhisperReceiverDoesNotExist;
+            return length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
     }
 
     private static ChatMessage.ChatMessageType ConvertChatMessageType(ChatMessageType type)

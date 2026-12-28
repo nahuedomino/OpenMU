@@ -27,6 +27,14 @@ public interface IFriendServerContext : IContext
     ValueTask<bool> CharacterExistsAsync(string characterName);
 
     /// <summary>
+    /// Determines whether a character with the specified name exists, ignoring upper and lower case,
+    /// like the search for an online player does. Doesn't change anything.
+    /// </summary>
+    /// <param name="characterName">Name of the character.</param>
+    /// <returns><see langword="true"/>, if a character with this name exists.</returns>
+    ValueTask<bool> CharacterExistsIgnoringCaseAsync(string characterName);
+
+    /// <summary>
     /// Gets the friend view item by friend.
     /// </summary>
     /// <param name="characterName">Name of the character holding the friend view item in its friendlist.</param>

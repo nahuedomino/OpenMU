@@ -49,6 +49,13 @@ internal class FriendServerContext : CachingEntityFrameworkContext, IFriendServe
     }
 
     /// <inheritdoc/>
+    public async ValueTask<bool> CharacterExistsIgnoringCaseAsync(string characterName)
+    {
+        // Both sides are lowered by the database, so they follow the same rules.
+        return await this.Context.Set<CharacterName>().AnyAsync(character => character.Name.ToLower() == characterName.ToLower()).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc/>
     public async ValueTask<Interfaces.Friend?> GetFriendByNamesAsync(string characterName, string friendName)
     {
         return await this.FindItems(characterName, friendName).FirstOrDefaultAsync().ConfigureAwait(false);
