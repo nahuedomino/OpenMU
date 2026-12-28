@@ -20,7 +20,6 @@ using MUnique.OpenMU.Pathfinding;
 /// </summary>
 public sealed class CombatHandler
 {
-    private const short FireScreamSkillId = 78;
     private const byte DefaultRange = 1;
     private const byte BowRange = 6;
 
@@ -416,6 +415,19 @@ public sealed class CombatHandler
         }
     }
 
+    /// <summary>
+    /// Starts to wait for as long as the client would play the animation of the attack. Bots keep attacking at
+    /// every regular tick, and combos keep their own delays.
+    /// </summary>
+    /// <param name="skill">The used skill, or <c>null</c> for a regular attack.</param>
+    internal void StartSwing(Skill? skill)
+    {
+        if (!this.IsBot && !this.IsPacedByCombo)
+        {
+            this._swingTicks = ClientSwingTime.GetTicks(this._player, skill);
+        }
+    }
+
     private static (int Level, float AverageDamage, float Defense, float Health, float AttackRate) GetMonsterCombatStats(MonsterDefinition monster)
     {
         return MonsterStatsCache.GetOrAdd(
@@ -568,18 +580,6 @@ public sealed class CombatHandler
         else
         {
             await this.ExecuteTargetedSkillAttackAsync(target, skill).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>
-    /// Starts to wait for as long as the client would play the animation of the attack. Bots keep attacking at
-    /// every regular tick, and combos keep their own delays.
-    /// </summary>
-    private void StartSwing(Skill? skill)
-    {
-        if (!this.IsBot && !this.IsPacedByCombo)
-        {
-            this._swingTicks = ClientSwingTime.GetTicks(this._player, skill);
         }
     }
 
@@ -738,7 +738,16 @@ public sealed class CombatHandler
 
     private async ValueTask ExecutePhysicalAttackAsync(IAttackable target)
     {
-        await target.AttackByAsync(this._player, null, false).ConfigureAwait(false);
+        var hitInfo = await target.AttackByAsync(this._player, null, false).ConfigureAwait(false);
+        if (!this.IsBot && hitInfo is { SkillEntry.Skill: { } effectSkill } hit)
+        {
+            // Like online (see HitAction), a regular hit can cause the effect of a skill, e.g. ice.
+            var isApplied = await target.TryApplyElementalEffectsAsync(this._player, hit.SkillEntry, hit).ConfigureAwait(false);
+            await this._player.ForEachWorldObserverAsync<IShowSkillAnimationPlugIn>(
+                p => p.ShowSkillAnimationAsync(this._player, target, effectSkill, isApplied),
+                includeThis: true).ConfigureAwait(false);
+            return;
+        }
 
         await this._player.ForEachWorldObserverAsync<IShowAnimationPlugIn>(
             p => p.ShowAnimationAsync(this._player, 120, target, this._player.Rotation),
@@ -818,48 +827,21 @@ public sealed class CombatHandler
     }
 
     /// <summary>
-    /// MU Volta: hits the same monsters as often as the cast of a connected player would (see <see cref="OfflineAreaHits"/>).
+    /// MU Volta: hits the same monsters as often and with the same effects as the cast of a connected player
+    /// would (see <see cref="OfflineAreaHits"/>).
     /// </summary>
     private async ValueTask HitMonstersLikeOnlineAsync(IAttackable target, SkillEntry skillEntry, byte rotation, bool isCombo)
     {
-        var skill = skillEntry.Skill!;
-        var isStreak = skill.NumberOfHitsPerAttack > 1;
+        var center = this._areaHits.GetAreaCenter(skillEntry.Skill!, target);
         foreach (var (monster, hits) in this._areaHits.GetFirstHits(skillEntry, target, rotation))
         {
             for (var hit = 1; hit <= hits && (hit == 1 || this.IsMonsterAttackable(monster)); hit++)
             {
-                var hitInfo = await monster.AttackByAsync(this._player, skillEntry, isCombo, 1.0, isStreak ? false : null).ConfigureAwait(false);
-                for (var strike = 2; strike <= skill.NumberOfHitsPerAttack; strike++)
-                {
-                    await monster.AttackByAsync(this._player, skillEntry, isCombo, 1.0, strike == skill.NumberOfHitsPerAttack).ConfigureAwait(false);
-                }
-
-                if (this.FindExtraTargetPlugIn(skill) is { } plugIn)
-                {
-                    await plugIn.AfterTargetGotAttackedAsync(this._player, monster, skillEntry, target.Position, hitInfo).ConfigureAwait(false);
-                }
+                await AreaSkillAttackAction.ApplySkillAsync(this._player, skillEntry, monster, center, isCombo).ConfigureAwait(false);
             }
         }
 
         await this._areaHits.StartAsync(skillEntry, target, rotation, isCombo).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// Finds the plugin which completes a skill whose area settings don't cover all of its hits: those which select just one
-    /// target (Chain Lightning, Drain Life, Dragon Roar, Phoenix Shot) and the explosion of Fire Scream.
-    /// Plugins which only push targets or add effects are not used by offline sessions.
-    /// </summary>
-    private IAreaSkillPlugIn? FindExtraTargetPlugIn(Skill skill)
-    {
-        var baseSkill = skill.GetBaseSkill();
-        if (skill.SkillType is not SkillType.AreaSkillExplicitTarget && baseSkill.Number != FireScreamSkillId)
-        {
-            return null;
-        }
-
-        var plugInManager = this._player.GameContext.PlugInManager;
-        return plugInManager.GetStrategy<short, IAreaSkillPlugIn>(skill.Number)
-               ?? plugInManager.GetStrategy<short, IAreaSkillPlugIn>(baseSkill.Number);
     }
 
     private async ValueTask ExecuteTargetedSkillAttackAsync(IAttackable target, Skill skill)

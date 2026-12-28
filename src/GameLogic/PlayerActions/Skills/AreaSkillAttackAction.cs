@@ -273,7 +273,7 @@ public class AreaSkillAttackAction
                     extraTarget = target;
                 }
 
-                await this.ApplySkillAsync(player, skillEntry, target, targetAreaCenter, isCombo).ConfigureAwait(false);
+                await ApplySkillAsync(player, skillEntry, target, targetAreaCenter, isCombo).ConfigureAwait(false);
             }
         }
         else
@@ -329,7 +329,7 @@ public class AreaSkillAttackAction
         ValueTask ApplyToTargetAsync(IAttackable target)
         {
             var hitNumber = hitsPerTarget.AddOrUpdate(target.Id, 1, (_, count) => count + 1);
-            return this.ApplySkillAsync(player, skillEntry, target, targetAreaCenter, isCombo, FollowUpHitDamage.Of(skill.Number, hitNumber));
+            return ApplySkillAsync(player, skillEntry, target, targetAreaCenter, isCombo, FollowUpHitDamage.Of(skill.Number, hitNumber));
         }
 
         var scheduler = new DeferredHitScheduler(player, skillEntry, skill, areaSkillSettings, targetAreaCenter, effectiveRotation, extraTargetId, extraProjectiles, ApplyToTargetAsync);
@@ -403,7 +403,16 @@ public class AreaSkillAttackAction
         return extraTarget;
     }
 
-    private async ValueTask ApplySkillAsync(Player player, SkillEntry skillEntry, IAttackable target, Point targetAreaCenter, bool isCombo, double damageFactor = 1.0)
+    /// <summary>
+    /// Applies one hit of the skill to the target, with its elemental effects and the plugin of the skill.
+    /// </summary>
+    /// <param name="player">The attacker.</param>
+    /// <param name="skillEntry">The skill entry.</param>
+    /// <param name="target">The target.</param>
+    /// <param name="targetAreaCenter">The center of the target area.</param>
+    /// <param name="isCombo">If set to <c>true</c>, the cast completed a combo.</param>
+    /// <param name="damageFactor">The damage factor.</param>
+    internal static async ValueTask ApplySkillAsync(Player player, SkillEntry skillEntry, IAttackable target, Point targetAreaCenter, bool isCombo, double damageFactor = 1.0)
     {
         skillEntry.ThrowNotInitializedProperty(skillEntry.Skill is null, nameof(skillEntry.Skill));
         var skill = skillEntry.Skill;

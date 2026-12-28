@@ -204,6 +204,53 @@ public class OfflineAreaHitsTests
     }
 
     /// <summary>
+    /// An area skill puts its effect on the targets, e.g. the slowdown of Ice Storm; not when it's cast by a bot.
+    /// </summary>
+    /// <param name="isBot">Whether the caster is a bot.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async ValueTask AreaSkillAppliesItsEffectAsync(bool isBot)
+    {
+        var skill = CreateSkill(39, maximumHits: 1, delayMilliseconds: 0);
+        var duration = new BasicModel.PowerUpDefinitionValue();
+        duration.ConstantValue.Value = 10;
+        var effect = new BasicModel.MagicEffectDefinition { Number = 56, Duration = duration };
+        var boost = new BasicModel.PowerUpDefinitionValue();
+        boost.ConstantValue.Value = 1;
+        effect.PowerUpDefinitions.Add(new BasicModel.PowerUpDefinition { TargetAttribute = Stats.IsIced, Boost = boost });
+        skill.MagicEffectDef = effect;
+        var (player, handler, _) = await this.CreateSetupAsync(skill, 1).ConfigureAwait(false);
+        player.Account!.IsBot = isBot;
+        var monster = player.CurrentMap!.GetAttackablesInRange(this._origin, 5).OfType<Monster>().Single();
+
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+        if (isBot)
+        {
+            await Task.Delay(1000).ConfigureAwait(false);
+            await handler.PerformAttackAsync().ConfigureAwait(false);
+        }
+
+        Assert.That(monster.Attributes[Stats.CurrentHealth], Is.LessThan(1_000_000));
+        Assert.That(monster.MagicEffectList.ContainsEffect(56), Is.EqualTo(!isBot));
+    }
+
+    /// <summary>
+    /// The plugin of an area skill is used, e.g. Earthshake pushes the targets away.
+    /// </summary>
+    [Test]
+    public async ValueTask EarthshakePushesTheTargetAsync()
+    {
+        var (player, handler, _) = await this.CreateSetupAsync(CreateSkill(62, maximumHits: 1, delayMilliseconds: 0), 1).ConfigureAwait(false);
+        player.GameContext.PlugInManager.RegisterPlugIn<IAreaSkillPlugIn, MUnique.OpenMU.GameLogic.PlayerActions.Skills.EarthShakeSkillPlugIn>();
+        var monster = player.CurrentMap!.GetAttackablesInRange(this._origin, 5).OfType<Monster>().Single();
+        var position = monster.Position;
+
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+
+        Assert.That(monster.Position, Is.Not.EqualTo(position));
+    }
+
+    /// <summary>
     /// Delayed hits are dropped when the player died in the meantime.
     /// </summary>
     [Test]

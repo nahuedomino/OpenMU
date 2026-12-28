@@ -92,6 +92,18 @@ internal sealed class OfflineAreaHits
     }
 
     /// <summary>
+    /// Gets the point which the client sends as center of the area: its own position for the skills which are cast
+    /// around the caster, otherwise the position of the target.
+    /// </summary>
+    /// <param name="skill">The skill.</param>
+    /// <param name="target">The target.</param>
+    /// <returns>The center of the area.</returns>
+    public Point GetAreaCenter(Skill skill, IAttackable target)
+        => skill.GetBaseSkill().Number is HellfireSkillId or EarthshakeSkillId or LightningShockSkillId
+            ? this._player.Position
+            : target.Position;
+
+    /// <summary>
     /// Schedules the further hits of a cast; those without a delay are applied immediately.
     /// </summary>
     /// <param name="skillEntry">The skill entry.</param>
@@ -160,19 +172,10 @@ internal sealed class OfflineAreaHits
             if (round.IsCertain || AreaSkillAttackAction.RollHitChance(settings, this._player.GetDistanceTo(monster), round.Number))
             {
                 var damageFactor = round.IsCertain ? 1.0 : FollowUpHitDamage.Of(skill.Number, round.Number + 1);
-                await monster.AttackByAsync(this._player, round.SkillEntry, round.IsCombo, damageFactor).ConfigureAwait(false);
+                await AreaSkillAttackAction.ApplySkillAsync(this._player, round.SkillEntry, monster, round.Center, round.IsCombo, damageFactor).ConfigureAwait(false);
             }
         }
     }
-
-    /// <summary>
-    /// Gets the point which the client sends as center of the area: its own position for the skills which are cast
-    /// around the caster, otherwise the position of the target.
-    /// </summary>
-    private Point GetAreaCenter(Skill skill, IAttackable target)
-        => skill.GetBaseSkill().Number is HellfireSkillId or EarthshakeSkillId or LightningShockSkillId
-            ? this._player.Position
-            : target.Position;
 
     private List<Monster> GetMonsters(Skill skill, Point center, byte rotation, ushort targetId)
         => AreaSkillTargetSelector.GetTargets(this._player, center, skill, rotation, targetId)
