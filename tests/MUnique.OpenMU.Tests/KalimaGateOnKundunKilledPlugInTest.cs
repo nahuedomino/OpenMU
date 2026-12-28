@@ -7,6 +7,7 @@ namespace MUnique.OpenMU.Tests;
 using Moq;
 using MUnique.OpenMU.DataModel.Configuration;
 using MUnique.OpenMU.GameLogic;
+using MUnique.OpenMU.GameLogic.Attributes;
 using MUnique.OpenMU.GameLogic.NPC;
 using MUnique.OpenMU.GameLogic.PlayerActions.Items;
 using MUnique.OpenMU.Pathfinding;
@@ -133,6 +134,7 @@ public class KalimaGateOnKundunKilledPlugInTest
 
         var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
         await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        player.Attributes![Stats.Level] = 400;
         await player.WarpToAsync(configuration.Maps.First(m => m.Number == mapNumber).ExitGates.First()).ConfigureAwait(false);
         await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
 

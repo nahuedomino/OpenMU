@@ -10,7 +10,8 @@ using System.Threading;
 /// Represents a <see cref="NonPlayerCharacter"/> which is a gate to another map.
 /// When a player gets close to the gate, it will warp the player to the target gate,
 /// if the player is in the same party as the summoner. With a <see cref="WarpDelay"/>,
-/// the gate starts to warp players only after this delay.
+/// the gate starts to warp players only after this delay. Players who don't meet the
+/// level requirement of the gate get a message and stay.
 /// </summary>
 public class GateNpc : NonPlayerCharacter, ISummonable
 {
@@ -18,6 +19,8 @@ public class GateNpc : NonPlayerCharacter, ISummonable
     private readonly ILogger<GateNpc> _logger;
     private readonly Task _warpTask;
     private readonly CancellationTokenSource _cts;
+    private readonly Func<Player, bool>? _isLevelSufficient;
+    private readonly HashSet<Player> _rejectedPlayers = new();
     private int _enterCount;
     private volatile bool _closedByWarpTask;
 
@@ -31,12 +34,14 @@ public class GateNpc : NonPlayerCharacter, ISummonable
     /// <param name="targetGate">The target gate.</param>
     /// <param name="lifespan">The lifespan.</param>
     /// <param name="warpDelay">The delay after which the gate starts to warp players. It counts towards the lifespan.</param>
-    public GateNpc(MonsterSpawnArea spawnInfo, MonsterDefinition stats, GameMap map, Player summonedBy, ExitGate targetGate, TimeSpan lifespan, TimeSpan warpDelay = default)
+    /// <param name="isLevelSufficient">Determines whether the level of a player is high enough to pass the gate. Without it, every level can pass.</param>
+    public GateNpc(MonsterSpawnArea spawnInfo, MonsterDefinition stats, GameMap map, Player summonedBy, ExitGate targetGate, TimeSpan lifespan, TimeSpan warpDelay = default, Func<Player, bool>? isLevelSufficient = null)
         : base(spawnInfo, stats, map)
     {
         this.SummonedBy = summonedBy;
         this.TargetGate = targetGate;
         this.WarpDelay = warpDelay;
+        this._isLevelSufficient = isLevelSufficient;
         this._logger = summonedBy.GameContext.LoggerFactory.CreateLogger<GateNpc>();
         this._cts = new CancellationTokenSource(lifespan);
         this._warpTask = Task.Run(this.RunTaskAsync);
@@ -122,6 +127,16 @@ public class GateNpc : NonPlayerCharacter, ISummonable
 
                 foreach (var player in playersInRange)
                 {
+                    if (this._isLevelSufficient?.Invoke(player) is false)
+                    {
+                        if (this._rejectedPlayers.Add(player))
+                        {
+                            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.LevelTooLowToEnterMap)).ConfigureAwait(false);
+                        }
+
+                        continue;
+                    }
+
                     this._logger.LogInformation("Player {player} passes the gate ({enterCount})", player, this._enterCount);
                     await player.WarpToAsync(this.TargetGate).ConfigureAwait(false);
                     this._enterCount++;

@@ -7,6 +7,7 @@ namespace MUnique.OpenMU.GameLogic.PlayerActions.Skills;
 using System.Runtime.InteropServices;
 using System.Threading;
 using MUnique.OpenMU.GameLogic.Attributes;
+using MUnique.OpenMU.GameLogic.PlayerActions.Items;
 using MUnique.OpenMU.GameLogic.Views;
 using MUnique.OpenMU.GameLogic.Views.World;
 using MUnique.OpenMU.Pathfinding;
@@ -47,6 +48,47 @@ public class SummonPartySkillPlugin : TargetedSkillPluginBase
         _ = Task.Run(() => this.RunSummonPartyAsync(player, cancellationTokenSource));
     }
 
+    /// <summary>
+    /// Determines whether the player can summon the target to its current map.
+    /// </summary>
+    /// <param name="player">The player who summons its party.</param>
+    /// <param name="target">The party member.</param>
+    /// <returns><c>true</c>, if the target can be summoned.</returns>
+    internal static bool CanPlayerSummonTarget(Player player, Player target)
+    {
+        var allowedByState = target.IsActive()
+            && target.Party?.Equals(player.Party) is true
+            && target.OpenedNpc is null
+            && target.TradingPartner is null
+            && target.CurrentMiniGame is null;
+
+        // todo: not during castle siege for players which are not in the same ally
+        if (!allowedByState)
+        {
+            return false;
+        }
+
+        if (player.CurrentMap is { } map
+            && KalimaGate.GetLevel(map.MapId) is > 0 and var kalimaLevel
+            && !KalimaGate.IsLevelSufficient(target, kalimaLevel))
+        {
+            return false;
+        }
+
+        var warpInfo = player.GameContext.Configuration.WarpList.Where(w => w.Gate?.Map == player.CurrentMap?.Definition).OrderBy(w => w.LevelRequirement).FirstOrDefault();
+        if (warpInfo is null)
+        {
+            return true;
+        }
+
+        if (target.Attributes?[Stats.TotalLevel] is not { } totalLevel)
+        {
+            return false;
+        }
+
+        return warpInfo.LevelRequirement <= totalLevel;
+    }
+
     private static async ValueTask SendSummonCanceledMessageAsync(Player player)
     {
         if (player.Party is not { } party)
@@ -73,7 +115,7 @@ public class SummonPartySkillPlugin : TargetedSkillPluginBase
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                targetPlayers.RemoveAll(target => !this.CanPlayerSummonTarget(player, target));
+                targetPlayers.RemoveAll(target => !CanPlayerSummonTarget(player, target));
 
                 foreach (var targetPlayer in targetPlayers)
                 {
@@ -156,33 +198,5 @@ public class SummonPartySkillPlugin : TargetedSkillPluginBase
         // * raklion boss when state is RAKLION_STATE_CLOSE_DOOR, RAKLION_STATE_ALL_USER_DIE, RAKLION_STATE_NOTIFY_4, RAKLION_STATE_END
         // * not during pandora box event
         // -> we could add some kind of flag in the map definition to check for this
-    }
-
-    private bool CanPlayerSummonTarget(Player player, Player target)
-    {
-        var allowedByState = target.IsActive()
-            && target.Party?.Equals(player.Party) is true
-            && target.OpenedNpc is null
-            && target.TradingPartner is null
-            && target.CurrentMiniGame is null;
-
-        // todo: not during castle siege for players which are not in the same ally
-        if (!allowedByState)
-        {
-            return false;
-        }
-
-        var warpInfo = player.GameContext.Configuration.WarpList.Where(w => w.Gate?.Map == player.CurrentMap?.Definition).OrderBy(w => w.LevelRequirement).FirstOrDefault();
-        if (warpInfo is null)
-        {
-            return true;
-        }
-
-        if (target.Attributes?[Stats.TotalLevel] is not { } totalLevel)
-        {
-            return false;
-        }
-
-        return warpInfo.LevelRequirement <= totalLevel;
     }
 }

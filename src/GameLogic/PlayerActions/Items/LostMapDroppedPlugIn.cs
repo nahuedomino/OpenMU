@@ -39,6 +39,12 @@ public sealed class LostMapDroppedPlugIn : IItemDropPlugIn
             return;
         }
 
+        if (!KalimaGate.IsLevelSufficient(player, item.Level))
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.LevelTooLowToEnterMap)).ConfigureAwait(false);
+            return;
+        }
+
         cancelArgs.Success = await KalimaGate.TryOpenAsync(player, item.Level, target).ConfigureAwait(false);
     }
 }

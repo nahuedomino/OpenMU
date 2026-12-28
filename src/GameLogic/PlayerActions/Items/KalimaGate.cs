@@ -4,7 +4,9 @@
 
 namespace MUnique.OpenMU.GameLogic.PlayerActions.Items;
 
+using MUnique.OpenMU.GameLogic.Attributes;
 using MUnique.OpenMU.GameLogic.NPC;
+using MUnique.OpenMU.GameLogic.PlayerActions.ItemConsumeActions;
 using MUnique.OpenMU.Pathfinding;
 using MonsterSpawnArea = MUnique.OpenMU.Persistence.BasicModel.MonsterSpawnArea;
 
@@ -43,7 +45,28 @@ internal static class KalimaGate
     public static int GetLevel(int mapNumber) => Array.IndexOf(KalimaMapNumbers, mapNumber) + 1;
 
     /// <summary>
-    /// Opens a gate to the specified level of Kalima at the target coordinates, which the player and its party can pass.
+    /// Determines whether the character reached the minimum level of the specified level of Kalima.
+    /// The minimum levels are the ones of the <see cref="KalimaTicketConsumeHandlerConfiguration"/>, so that all entrances have the same.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="kalimaLevel">The level of Kalima, from 1 to <see cref="MaximumLevel"/>.</param>
+    /// <returns><c>true</c>, if the level is high enough, or no minimum level is configured.</returns>
+    public static bool IsLevelSufficient(Player player, int kalimaLevel)
+    {
+        if (player.SelectedCharacter is not { } character || player.Attributes is not { } attributes)
+        {
+            return false;
+        }
+
+        var ticketPlugIn = player.GameContext.PlugInManager.GetStrategy<ItemIdentifier, IItemConsumeHandlerPlugIn>(ItemConstants.KalimaTicket) as KalimaTicketConsumeHandlerPlugIn;
+        var configuration = ticketPlugIn?.Configuration ?? new KalimaTicketConsumeHandlerConfiguration();
+        var minimumLevels = character.IsSpecialCharacter() ? configuration.SpecialCharacterMinimumLevels : configuration.MinimumLevels;
+        return kalimaLevel > minimumLevels.Count || attributes[Stats.Level] >= minimumLevels[kalimaLevel - 1];
+    }
+
+    /// <summary>
+    /// Opens a gate to the specified level of Kalima at the target coordinates, which the player and its party can pass,
+    /// as far as they reached the minimum level.
     /// The player gets a message, when it's not possible.
     /// </summary>
     /// <param name="player">The player who opens the gate.</param>
@@ -97,7 +120,7 @@ internal static class KalimaGate
             return false;
         }
 
-        var gate = new GateNpc(spawnArea, gateNpcDef, currentMap, player, targetGate, TimeSpan.FromMinutes(1), warpDelay);
+        var gate = new GateNpc(spawnArea, gateNpcDef, currentMap, player, targetGate, TimeSpan.FromMinutes(1), warpDelay, passingPlayer => IsLevelSufficient(passingPlayer, kalimaLevel));
         gate.Initialize();
         await currentMap.AddAsync(gate).ConfigureAwait(false);
         return true;

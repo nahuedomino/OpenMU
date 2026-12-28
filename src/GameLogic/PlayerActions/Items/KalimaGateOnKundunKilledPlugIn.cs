@@ -48,6 +48,14 @@ public class KalimaGateOnKundunKilledPlugIn : IAttackableGotKilledPlugIn, ISuppo
             return;
         }
 
+        // The killer can be below the minimum level, but still open the gate for his party.
+        if (!KalimaGate.IsLevelSufficient(player, kalimaLevel + 1)
+            && player.Party?.PartyList.OfType<Player>().Any(member => member.CurrentMap == map && KalimaGate.IsLevelSufficient(member, kalimaLevel + 1)) is not true)
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.LevelTooLowToEnterMap)).ConfigureAwait(false);
+            return;
+        }
+
         await KalimaGate.TryOpenAsync(player, kalimaLevel + 1, monster.Position, configuration.WarpDelay).ConfigureAwait(false);
     }
 
