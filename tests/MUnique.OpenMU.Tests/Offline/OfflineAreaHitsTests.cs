@@ -1,4 +1,4 @@
-// <copyright file="OfflineFollowUpHitsTests.cs" company="MUnique">
+// <copyright file="OfflineAreaHitsTests.cs" company="MUnique">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -19,10 +19,10 @@ using BasicModel = MUnique.OpenMU.Persistence.BasicModel;
 
 /// <summary>
 /// MU Volta: tests that a cast of an offline session hits a target as often as a cast of a connected player,
-/// see <see cref="OfflineFollowUpHits"/>.
+/// see <see cref="OfflineAreaHits"/>.
 /// </summary>
 [TestFixture]
-public class OfflineFollowUpHitsTests
+public class OfflineAreaHitsTests
 {
     private const int ManaCost = 10;
     private const int InitialMana = 100000;
@@ -120,6 +120,90 @@ public class OfflineFollowUpHitsTests
     }
 
     /// <summary>
+    /// Only monsters in the online area of the skill are hit, although all are in range of the target.
+    /// The first one stands 2 tiles east of the player.
+    /// </summary>
+    /// <param name="number">The skill number.</param>
+    /// <param name="offsetX">The x-offset of the second monster from the player.</param>
+    /// <param name="offsetY">The y-offset of the second monster from the player.</param>
+    /// <param name="expectedHits">The expected hits of both monsters.</param>
+    [TestCase((short)5, 3, 0, 2)] // Flame: around the target
+    [TestCase((short)5, 5, 0, 1)]
+    [TestCase((short)8, 4, 0, 2)] // Twister: a line in front of the player
+    [TestCase((short)8, 2, 4, 1)]
+    [TestCase((short)10, -1, 0, 2)] // Hellfire: around the player
+    [TestCase((short)10, 4, 0, 1)]
+    [TestCase((short)38, 4, 0, 2)] // Decay: around the target
+    [TestCase((short)38, -1, 0, 1)]
+    [TestCase((short)41, -2, 0, 2)] // Twisting Slash: around the player
+    [TestCase((short)41, 4, 0, 1)]
+    public async ValueTask OnlyMonstersInOnlineAreaAreHitAsync(short number, int offsetX, int offsetY, int expectedHits)
+    {
+        var skill = CreateSkill(number, maximumHits: 1, delayMilliseconds: 0);
+        var settings = skill.AreaSkillSettings!;
+        switch (number)
+        {
+            case 5:
+                settings.UseTargetAreaFilter = true;
+                settings.TargetAreaDiameter = 3;
+                break;
+            case 8:
+                settings.UseFrustumFilter = true;
+                settings.FrustumStartWidth = 1.5f;
+                settings.FrustumEndWidth = 1.5f;
+                settings.FrustumDistance = 6;
+                break;
+            case 41:
+                skill.AreaSkillSettings = null;
+                skill.Range = 2;
+                break;
+            default:
+                settings.EffectRange = 2;
+                break;
+        }
+
+        var (player, handler, counter) = await this.CreateSetupAsync(skill, 2).ConfigureAwait(false);
+        await this.AddMonsterAsync(player.GameContext, player, offsetX, offsetY).ConfigureAwait(false);
+
+        // The nearest monster is targeted, which can be the second one. The number of hits is the same then.
+        Assert.That((await CountHitsPerTickAsync(handler, counter, 4).ConfigureAwait(false)).Sum(), Is.EqualTo(expectedHits));
+    }
+
+    /// <summary>
+    /// The hits of a cast are limited like online, e.g. 15 for Earthshake.
+    /// </summary>
+    [Test]
+    public async ValueTask HitsPerCastAreLimitedAsync()
+    {
+        var skill = CreateSkill(62, maximumHits: 1, delayMilliseconds: 0);
+        skill.AreaSkillSettings!.MaximumNumberOfHitsPerAttack = 2;
+        var (player, handler, counter) = await this.CreateSetupAsync(skill, 1).ConfigureAwait(false);
+        await this.AddMonsterAsync(player.GameContext, player, 2, 0).ConfigureAwait(false);
+        await this.AddMonsterAsync(player.GameContext, player, 0, 2).ConfigureAwait(false);
+
+        Assert.That((await CountHitsPerTickAsync(handler, counter, 4).ConfigureAwait(false)).Sum(), Is.EqualTo(2));
+    }
+
+    /// <summary>
+    /// A skill with an explicit target gets its extra targets from its plugin: Dragon Roar hits the monsters
+    /// around the target, but none which is further away.
+    /// </summary>
+    [Test]
+    public async ValueTask DragonRoarHitsMonstersAroundTheTargetAsync()
+    {
+        var skill = CreateSkill(264, maximumHits: 1, delayMilliseconds: 0);
+        skill.SkillType = SkillType.AreaSkillExplicitTarget;
+        skill.AreaSkillSettings = null;
+        skill.NumberOfHitsPerAttack = 4;
+        var (player, handler, counter) = await this.CreateSetupAsync(skill, 1).ConfigureAwait(false);
+        player.GameContext.PlugInManager.RegisterPlugIn<IAreaSkillPlugIn, MUnique.OpenMU.GameLogic.PlayerActions.Skills.DragonRoarSkillPlugIn>();
+        await this.AddMonsterAsync(player.GameContext, player, 3, 0).ConfigureAwait(false);
+        await this.AddMonsterAsync(player.GameContext, player, 6, 0).ConfigureAwait(false);
+
+        Assert.That((await CountHitsPerTickAsync(handler, counter, 4).ConfigureAwait(false)).Sum(), Is.EqualTo(8));
+    }
+
+    /// <summary>
     /// Delayed hits are dropped when the player died in the meantime.
     /// </summary>
     [Test]
@@ -204,17 +288,7 @@ public class OfflineFollowUpHitsTests
         player.Attributes![Stats.CurrentMana] = InitialMana;
         player.Attributes.AddElement(new ConstValueAttribute(1_000_000, Stats.AttackRatePvm), Stats.AttackRatePvm);
 
-        var definition = new BasicModel.MonsterDefinition { ObjectKind = NpcObjectKind.Monster };
-        definition.Attributes.Add(new BasicModel.MonsterAttribute { AttributeDefinition = Stats.Level, Value = 6 });
-        definition.Attributes.Add(new BasicModel.MonsterAttribute { AttributeDefinition = Stats.MaximumHealth, Value = 1_000_000 });
-        definition.Attributes.Add(new BasicModel.MonsterAttribute { AttributeDefinition = Stats.DefenseBase, Value = 5 });
-        definition.Attributes.Add(new BasicModel.MonsterAttribute { AttributeDefinition = Stats.DefenseRatePvm, Value = 1 });
-        var map = player.CurrentMap!;
-        var x = (byte)(this._origin.X + monsterDistance);
-        var area = new MonsterSpawnArea { MonsterDefinition = definition, GameMap = map.Definition, X1 = x, X2 = x, Y1 = this._origin.Y, Y2 = this._origin.Y, Quantity = 1 };
-        var monster = new Monster(area, definition, map, NullDropGenerator.Instance, new Mock<INpcIntelligence>().Object, gameContext.PlugInManager, gameContext.PathFinderPool);
-        monster.Initialize();
-        await map.AddAsync(monster).ConfigureAwait(false);
+        await this.AddMonsterAsync(gameContext, player, monsterDistance, 0).ConfigureAwait(false);
 
         await player.SkillList!.AddLearnedSkillAsync(skill).ConfigureAwait(false);
         var counter = new HitCounter();
@@ -222,6 +296,22 @@ public class OfflineFollowUpHitsTests
         var config = new MuHelperSettings { HuntingRange = 10, BasicSkillId = skill.Number };
         player.MuHelperSettings = config;
         return (player, new CombatHandler(player, config, new MovementHandler(player, config)), counter);
+    }
+
+    private async ValueTask AddMonsterAsync(IGameContext gameContext, OfflinePlayer player, int offsetX, int offsetY)
+    {
+        var definition = new BasicModel.MonsterDefinition { ObjectKind = NpcObjectKind.Monster };
+        definition.Attributes.Add(new BasicModel.MonsterAttribute { AttributeDefinition = Stats.Level, Value = 6 });
+        definition.Attributes.Add(new BasicModel.MonsterAttribute { AttributeDefinition = Stats.MaximumHealth, Value = 1_000_000 });
+        definition.Attributes.Add(new BasicModel.MonsterAttribute { AttributeDefinition = Stats.DefenseBase, Value = 5 });
+        definition.Attributes.Add(new BasicModel.MonsterAttribute { AttributeDefinition = Stats.DefenseRatePvm, Value = 1 });
+        var map = player.CurrentMap!;
+        var x = (byte)(this._origin.X + offsetX);
+        var y = (byte)(this._origin.Y + offsetY);
+        var area = new MonsterSpawnArea { MonsterDefinition = definition, GameMap = map.Definition, X1 = x, X2 = x, Y1 = y, Y2 = y, Quantity = 1 };
+        var monster = new Monster(area, definition, map, NullDropGenerator.Instance, new Mock<INpcIntelligence>().Object, gameContext.PlugInManager, gameContext.PathFinderPool);
+        monster.Initialize();
+        await map.AddAsync(monster).ConfigureAwait(false);
     }
 
     [Guid("4C0F3A1B-7E52-4B0D-9B7C-2D64E1A8F935")]

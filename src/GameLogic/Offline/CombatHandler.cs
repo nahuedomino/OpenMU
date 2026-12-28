@@ -20,6 +20,7 @@ using MUnique.OpenMU.Pathfinding;
 /// </summary>
 public sealed class CombatHandler
 {
+    private const short FireScreamSkillId = 78;
     private const byte DefaultRange = 1;
     private const byte BowRange = 6;
 
@@ -118,7 +119,7 @@ public sealed class CombatHandler
     private readonly IMuHelperSettings? _config;
     private readonly MovementHandler _movementHandler;
     private readonly ConditionalSkillSlot[] _conditionalSkillSlots;
-    private readonly OfflineFollowUpHits _followUpHits;
+    private readonly OfflineAreaHits _areaHits;
 
     private IAttackable? _currentTarget;
     private int _nearbyMonsterCount;
@@ -147,7 +148,7 @@ public sealed class CombatHandler
         this._player = player;
         this._config = config;
         this._movementHandler = movementHandler;
-        this._followUpHits = new OfflineFollowUpHits(player, this.IsMonsterAttackable);
+        this._areaHits = new OfflineAreaHits(player, this.IsMonsterAttackable);
         this._conditionalSkillSlots = config is null ? [] :
         [
             new ConditionalSkillSlot(config.ActivationSkill1Id, config.Skill1UseTimer, config.DelayMinSkill1, config.Skill1UseCondition, config.Skill1ConditionAttacking, config.Skill1SubCondition),
@@ -169,7 +170,7 @@ public sealed class CombatHandler
     /// <summary>
     /// Gets a value indicating whether <see cref="PerformFollowUpHitsAsync"/> has something to do.
     /// </summary>
-    public bool HasDueFollowUpHits => this._followUpHits.IsAnyDue;
+    public bool HasDueFollowUpHits => this._areaHits.IsAnyDue;
 
     /// <summary>
     /// Gets the hunting range in tiles.
@@ -278,7 +279,7 @@ public sealed class CombatHandler
     /// </summary>
     public void AdvanceTick()
     {
-        this._followUpHits.AdvanceTick();
+        this._areaHits.AdvanceTick();
         if (this._swingTicks > 0)
         {
             this._swingTicks--;
@@ -288,7 +289,7 @@ public sealed class CombatHandler
     /// <summary>
     /// Applies the delayed hits of previous casts which are due, e.g. the second hit of Evil Spirit.
     /// </summary>
-    public ValueTask PerformFollowUpHitsAsync() => this._followUpHits.ApplyDueHitsAsync();
+    public ValueTask PerformFollowUpHitsAsync() => this._areaHits.ApplyDueHitsAsync();
 
     /// <summary>
     /// Attacks between two regular ticks, when the last attack is over and a target is already in range.
@@ -768,15 +769,13 @@ public sealed class CombatHandler
             p => p.ShowAreaSkillAnimationAsync(this._player, skill, target.Position, rotationByte),
             includeThis: true).ConfigureAwait(false);
 
-        var monstersInRange = this._player.CurrentMap?
-            .GetAttackablesInRange(target.Position, skill.Range)
-            .OfType<Monster>()
-            .Where(this.IsMonsterAttackable)
-            .ToList()
-            ?? [];
-
         if (this.IsBot)
         {
+            var monstersInRange = this._player.CurrentMap?
+                .GetAttackablesInRange(target.Position, skill.Range)
+                .OfType<Monster>()
+                .Where(this.IsMonsterAttackable)
+                ?? [];
             foreach (var monster in monstersInRange)
             {
                 await monster.AttackByAsync(this._player, skillEntry, isCombo).ConfigureAwait(false);
@@ -784,7 +783,7 @@ public sealed class CombatHandler
         }
         else
         {
-            await this.HitMonstersLikeOnlineAsync(target, monstersInRange, skillEntry, rotationByte, isCombo).ConfigureAwait(false);
+            await this.HitMonstersLikeOnlineAsync(target, skillEntry, rotationByte, isCombo).ConfigureAwait(false);
         }
 
         // A player target is hit by the area skill as well. Outside of free-for-all events ONLY the
@@ -819,29 +818,48 @@ public sealed class CombatHandler
     }
 
     /// <summary>
-    /// MU Volta: hits every monster once, and those which a connected player would hit several times with the same
-    /// cast as often as online (see <see cref="OfflineFollowUpHits"/>).
+    /// MU Volta: hits the same monsters as often as the cast of a connected player would (see <see cref="OfflineAreaHits"/>).
     /// </summary>
-    private async ValueTask HitMonstersLikeOnlineAsync(IAttackable target, IReadOnlyCollection<Monster> monsters, SkillEntry skillEntry, byte rotation, bool isCombo)
+    private async ValueTask HitMonstersLikeOnlineAsync(IAttackable target, SkillEntry skillEntry, byte rotation, bool isCombo)
     {
         var skill = skillEntry.Skill!;
-        var projectileHits = this._followUpHits.GetProjectileHits(skillEntry, target, rotation);
-        var streakTargets = this._followUpHits.SelectStreakTargets(skill, target, monsters);
-        foreach (var monster in monsters)
+        var isStreak = skill.NumberOfHitsPerAttack > 1;
+        foreach (var (monster, hits) in this._areaHits.GetFirstHits(skillEntry, target, rotation))
         {
-            if (!streakTargets.Contains(monster))
+            for (var hit = 1; hit <= hits && (hit == 1 || this.IsMonsterAttackable(monster)); hit++)
             {
-                await monster.AttackByAsync(this._player, skillEntry, isCombo).ConfigureAwait(false);
-                continue;
-            }
+                var hitInfo = await monster.AttackByAsync(this._player, skillEntry, isCombo, 1.0, isStreak ? false : null).ConfigureAwait(false);
+                for (var strike = 2; strike <= skill.NumberOfHitsPerAttack; strike++)
+                {
+                    await monster.AttackByAsync(this._player, skillEntry, isCombo, 1.0, strike == skill.NumberOfHitsPerAttack).ConfigureAwait(false);
+                }
 
-            for (var hit = 1; hit <= skill.NumberOfHitsPerAttack; hit++)
-            {
-                await monster.AttackByAsync(this._player, skillEntry, isCombo, 1.0, hit == skill.NumberOfHitsPerAttack).ConfigureAwait(false);
+                if (this.FindExtraTargetPlugIn(skill) is { } plugIn)
+                {
+                    await plugIn.AfterTargetGotAttackedAsync(this._player, monster, skillEntry, target.Position, hitInfo).ConfigureAwait(false);
+                }
             }
         }
 
-        await this._followUpHits.StartAsync(skillEntry, target, rotation, isCombo, projectileHits).ConfigureAwait(false);
+        await this._areaHits.StartAsync(skillEntry, target, rotation, isCombo).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Finds the plugin which completes a skill whose area settings don't cover all of its hits: those which select just one
+    /// target (Chain Lightning, Drain Life, Dragon Roar, Phoenix Shot) and the explosion of Fire Scream.
+    /// Plugins which only push targets or add effects are not used by offline sessions.
+    /// </summary>
+    private IAreaSkillPlugIn? FindExtraTargetPlugIn(Skill skill)
+    {
+        var baseSkill = skill.GetBaseSkill();
+        if (skill.SkillType is not SkillType.AreaSkillExplicitTarget && baseSkill.Number != FireScreamSkillId)
+        {
+            return null;
+        }
+
+        var plugInManager = this._player.GameContext.PlugInManager;
+        return plugInManager.GetStrategy<short, IAreaSkillPlugIn>(skill.Number)
+               ?? plugInManager.GetStrategy<short, IAreaSkillPlugIn>(baseSkill.Number);
     }
 
     private async ValueTask ExecuteTargetedSkillAttackAsync(IAttackable target, Skill skill)
