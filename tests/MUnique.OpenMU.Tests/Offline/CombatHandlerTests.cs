@@ -225,6 +225,89 @@ public class CombatHandlerTests
         Assert.That(CombatHandler.IsSafeTarget(player, monster.Definition), Is.False);
     }
 
+    /// <summary>
+    /// Tests that a combo which can't be paid as a whole isn't started with the basic attack fallback: the player
+    /// hits plainly, and the combo starts when there is enough mana for all three skills.
+    /// </summary>
+    [Test]
+    public async ValueTask Combo_WithFallback_HitsPlainlyUntilAllSkillsCanBePaidAsync()
+    {
+        var (player, handler) = await this.CreateComboSetupAsync(fallback: true).ConfigureAwait(false);
+        player.Attributes![Stats.CurrentMana] = 29;
+
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+
+        Assert.That(player.Attributes[Stats.CurrentMana], Is.EqualTo(29));
+        Assert.That(handler.IsSwingInProgress, Is.True);
+
+        (player, handler) = await this.CreateComboSetupAsync(fallback: true).ConfigureAwait(false);
+        player.Attributes![Stats.CurrentMana] = 30;
+
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+
+        Assert.That(player.Attributes[Stats.CurrentMana], Is.EqualTo(20));
+    }
+
+    /// <summary>
+    /// Tests that a combo which costs more than the maximum mana starts with full mana.
+    /// </summary>
+    [Test]
+    public async ValueTask Combo_WithFallback_StartsWithFullManaAsync()
+    {
+        var (player, handler) = await this.CreateComboSetupAsync(fallback: true, extraMaximumMana: 0).ConfigureAwait(false);
+        var maximumMana = player.Attributes![Stats.MaximumMana];
+        Assert.That(maximumMana, Is.GreaterThanOrEqualTo(10).And.LessThan(30));
+        player.Attributes[Stats.CurrentMana] = maximumMana;
+
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+
+        Assert.That(player.Attributes[Stats.CurrentMana], Is.EqualTo(maximumMana - 10));
+    }
+
+    /// <summary>
+    /// Tests that without the basic attack fallback a combo casts what it can, as before.
+    /// </summary>
+    [Test]
+    public async ValueTask Combo_WithoutFallback_CastsWhatItCanAsync()
+    {
+        var (player, handler) = await this.CreateComboSetupAsync(fallback: false).ConfigureAwait(false);
+        player.Attributes![Stats.CurrentMana] = 29;
+
+        await handler.PerformAttackAsync().ConfigureAwait(false);
+
+        Assert.That(player.Attributes[Stats.CurrentMana], Is.EqualTo(19));
+        Assert.That(handler.IsSwingInProgress, Is.False);
+    }
+
+    private async ValueTask<(OfflinePlayer Player, CombatHandler Handler)> CreateComboSetupAsync(bool fallback, int extraMaximumMana = 100)
+    {
+        var player = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);
+        player.Position = this._origin;
+        player.HuntingOrigin = this._origin;
+        player.Attributes!.AddElement(new ConstantElement(extraMaximumMana), Stats.MaximumMana);
+
+        var monster = await this.CreateMonsterAsync(new Point((byte)(this._origin.X + 1), this._origin.Y)).ConfigureAwait(false);
+        await player.CurrentMap!.AddAsync(monster).ConfigureAwait(false);
+
+        for (short number = 41; number <= 43; number++)
+        {
+            var skill = new TestSkill { Number = number, SkillType = SkillType.AreaSkillAutomaticHits };
+            skill.ConsumeRequirements.Add(new AttributeRequirement { Attribute = Stats.CurrentMana, MinimumValue = 10 });
+            await player.SkillList!.AddLearnedSkillAsync(skill).ConfigureAwait(false);
+        }
+
+        var config = new MuHelperSettings
+        {
+            HuntingRange = 10,
+            UseCombo = true,
+            FallbackBasicAttack = fallback,
+            BasicSkillId = 41,
+            ActivationSkill1Id = 42,
+            ActivationSkill2Id = 43,
+        };
+        return (player, new CombatHandler(player, config, new MovementHandler(player, config)));
+    }
+
     private async ValueTask<(OfflinePlayer Player, CombatHandler Handler)> CreateDrainLifeSetupAsync(SkillType skillType, int manaCost)
     {
         var player = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);

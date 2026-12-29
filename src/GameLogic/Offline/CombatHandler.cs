@@ -1101,6 +1101,16 @@ public sealed class CombatHandler
             return;
         }
 
+        // Without the mana and AG for the rest of the combo, the player hits plainly until they are back and then
+        // starts the combo from its first skill, like the helper of the client.
+        if (this._config?.FallbackBasicAttack == true && !this.CanPayForRestOfCombo(ids))
+        {
+            this._currentComboStep = 0;
+            await this.ExecuteAttackAsync(this._currentTarget, null, false).ConfigureAwait(false);
+            this._swingTicks = ClientSwingTime.GetTicks(this._player, null);
+            return;
+        }
+
         bool isAreaSkill = skillEntry?.Skill?.SkillType is SkillType.AreaSkillAutomaticHits or SkillType.AreaSkillExplicitTarget or SkillType.AreaSkillExplicitHits;
         var comboState = this._player.ComboState;
         var stateBefore = comboState?.CurrentState;
@@ -1143,6 +1153,10 @@ public sealed class CombatHandler
             }
         }
     }
+
+    private bool CanPayForRestOfCombo(IReadOnlyList<int> skillIds)
+        => this._player.HasEnoughResources(
+            skillIds.Skip(this._currentComboStep % skillIds.Count).Select(id => this._player.SkillList?.GetSkill((ushort)id)));
 
     private List<int> GetConfiguredComboSkillIds()
     {

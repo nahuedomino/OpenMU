@@ -4,6 +4,7 @@
 
 namespace MUnique.OpenMU.GameLogic.Offline;
 
+using MUnique.OpenMU.AttributeSystem;
 using MUnique.OpenMU.DataModel.Entities;
 using MUnique.OpenMU.GameLogic.Attributes;
 
@@ -36,6 +37,45 @@ internal static class SkillResourceExtensions
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Checks that the player has enough mana AND ability (AG) to cast all of the skills in a row.
+    /// If they cost more than the player's maximum, a full resource is enough.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="skillEntries">The skill entries.</param>
+    /// <returns><c>true</c>, if the player has enough resources to cast all of the skills.</returns>
+    internal static bool HasEnoughResources(this Player player, IEnumerable<SkillEntry?> skillEntries)
+    {
+        if (player.Attributes is not { } attributes)
+        {
+            return true;
+        }
+
+        var costs = new Dictionary<AttributeDefinition, float>();
+        foreach (var skillEntry in skillEntries)
+        {
+            foreach (var requirement in skillEntry?.Skill?.ConsumeRequirements ?? [])
+            {
+                if (requirement.Attribute is { } attribute)
+                {
+                    costs[attribute] = costs.GetValueOrDefault(attribute) + player.GetRequiredValue(requirement, skillEntry);
+                }
+            }
+        }
+
+        return costs.All(cost => attributes[cost.Key] >= Math.Min(cost.Value, GetMaximum(cost.Key)));
+
+        float GetMaximum(AttributeDefinition attribute)
+        {
+            if (attribute == Stats.CurrentMana)
+            {
+                return attributes[Stats.MaximumMana];
+            }
+
+            return attribute == Stats.CurrentAbility ? attributes[Stats.MaximumAbility] : float.MaxValue;
+        }
     }
 
     /// <summary>
