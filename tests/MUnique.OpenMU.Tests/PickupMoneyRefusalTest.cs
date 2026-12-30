@@ -4,6 +4,7 @@
 
 namespace MUnique.OpenMU.Tests;
 
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using MUnique.OpenMU.GameLogic;
 using MUnique.OpenMU.GameLogic.PlayerActions.Items;
@@ -60,6 +61,52 @@ internal class PickupMoneyRefusalTest
         messageView.Verify(p => p.ShowMessageAsync(It.IsAny<string>(), It.IsAny<MessageType>()), Times.Never);
     }
 
+    /// <summary>
+    /// Tests that a party member without a share of the pile (e.g. because they joined the party or came back from
+    /// offline leveling after the kill) gets a money update as reply, although their money didn't change.
+    /// Without any reply, the client doesn't request another pick up until the character is switched.
+    /// </summary>
+    [Test]
+    public async ValueTask PartyMemberWithoutShareGetsAReplyAsync()
+    {
+        var (earner, picker) = await CreatePartyAsync().ConfigureAwait(false);
+        var money = await DropMoneyAsync(picker, picker.Position, [new MoneyShare(earner, PileAmount)]).ConfigureAwait(false);
+
+        await new PickupItemAction().PickupItemAsync(picker, money.Id).ConfigureAwait(false);
+
+        Assert.That(earner.Money, Is.EqualTo((int)PileAmount));
+        Assert.That(picker.Money, Is.Zero);
+        Mock.Get(picker.ViewPlugIns.GetPlugIn<IUpdateMoneyPlugIn>()!).Verify(p => p.UpdateMoneyAsync(), Times.Once);
+        Mock.Get(picker.ViewPlugIns.GetPlugIn<IItemPickUpFailedPlugIn>()!).Verify(p => p.ItemPickUpFailedAsync(It.IsAny<ItemPickFailReason>()), Times.Never);
+    }
+
+    /// <summary>
+    /// Tests that a party member who gets a share of the pile still gets just one money update.
+    /// </summary>
+    [Test]
+    public async ValueTask PartyMemberWithShareGetsOneReplyAsync()
+    {
+        var (earner, picker) = await CreatePartyAsync().ConfigureAwait(false);
+        var money = await DropMoneyAsync(picker, picker.Position, [new MoneyShare(earner, PileAmount - 1000), new MoneyShare(picker, 1000)]).ConfigureAwait(false);
+
+        await new PickupItemAction().PickupItemAsync(picker, money.Id).ConfigureAwait(false);
+
+        Assert.That(picker.Money, Is.EqualTo(1000));
+        Mock.Get(picker.ViewPlugIns.GetPlugIn<IUpdateMoneyPlugIn>()!).Verify(p => p.UpdateMoneyAsync(), Times.Once);
+    }
+
+    private static async ValueTask<(Player Earner, Player Picker)> CreatePartyAsync()
+    {
+        var earner = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        earner.GameContext.Configuration.MaximumInventoryMoney = int.MaxValue;
+        var picker = await PlayerTestHelper.CreatePlayerAsync(earner.GameContext).ConfigureAwait(false);
+        var party = new Party(new PartyManager(5, NullLogger<Party>.Instance), 5, NullLogger<Party>.Instance);
+        await party.AddAsync(earner).ConfigureAwait(false);
+        await party.AddAsync(picker).ConfigureAwait(false);
+        Assert.That(earner.CurrentMap, Is.SameAs(picker.CurrentMap), "test setup: both need to be on the same map");
+        return (earner, picker);
+    }
+
     private static async ValueTask<Player> CreatePlayerAtTheMoneyLimitAsync()
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
@@ -71,9 +118,9 @@ internal class PickupMoneyRefusalTest
         return player;
     }
 
-    private static async ValueTask<DroppedMoney> DropMoneyAsync(Player player, Point position)
+    private static async ValueTask<DroppedMoney> DropMoneyAsync(Player player, Point position, IReadOnlyList<MoneyShare>? shares = null)
     {
-        var money = new DroppedMoney(PileAmount, position, player.CurrentMap!);
+        var money = new DroppedMoney(PileAmount, position, player.CurrentMap!, shares);
         await player.CurrentMap!.AddAsync(money).ConfigureAwait(false);
         Assert.That(player.CurrentMap.GetDrop(money.Id), Is.SameAs(money), "test setup: the money needs to be on the map");
         return money;

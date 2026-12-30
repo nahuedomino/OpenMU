@@ -266,6 +266,20 @@ public class PickupItemAction
 
     private static async ValueTask<bool> TryPickupMoneyAsync(Player player, DroppedMoney droppedMoney)
     {
-        return CanPickup(player, droppedMoney) && await droppedMoney.TryPickUpByAsync(player).ConfigureAwait(false);
+        var moneyBefore = player.Money;
+        if (!CanPickup(player, droppedMoney) || !await droppedMoney.TryPickUpByAsync(player).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        if (player.Money == moneyBefore)
+        {
+            // The money went to other party members only, e.g. because this player joined the party or came back from
+            // offline leveling after the kill. The money update is the reply to the pick up request, and without a
+            // reply the client doesn't request any other pick up until the character is switched.
+            await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+        }
+
+        return true;
     }
 }
