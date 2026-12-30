@@ -1013,6 +1013,51 @@ namespace MUnique.OpenMU.Discord.Properties {
                 return ResourceManager.GetString("Link_Title", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to You get **{0} Goblin Points**! They arrive in the game within a minute..
+        /// </summary>
+        public static string LinkReward_Granted {
+            get {
+                return ResourceManager.GetString("LinkReward_Granted", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to This game account already got the reward for linking..
+        /// </summary>
+        public static string LinkReward_AccountAlreadyRewarded {
+            get {
+                return ResourceManager.GetString("LinkReward_AccountAlreadyRewarded", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Your Discord user already got the reward for linking, with another game account..
+        /// </summary>
+        public static string LinkReward_UserAlreadyRewarded {
+            get {
+                return ResourceManager.GetString("LinkReward_UserAlreadyRewarded", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Join the Discord server of the game and link your account there again, to get {0} Goblin Points..
+        /// </summary>
+        public static string LinkReward_NotMember {
+            get {
+                return ResourceManager.GetString("LinkReward_NotMember", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The {0} Goblin Points couldn't be granted. Please link your account again later..
+        /// </summary>
+        public static string LinkReward_Failed {
+            get {
+                return ResourceManager.GetString("LinkReward_Failed", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to Your Discord user isn't linked to a game account anymore..

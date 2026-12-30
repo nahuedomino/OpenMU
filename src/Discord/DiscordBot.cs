@@ -460,6 +460,7 @@ public sealed partial class DiscordBot : IManageableServer, IDiscordMessenger, I
                 await this.SyncHostedChannelsAsync().ConfigureAwait(false);
             }
 
+            answer = await this._accountCommands.AddLinkRewardAsync(answer, command.User.Id, () => this.IsMemberAsync(command.User.Id)).ConfigureAwait(false);
             await command.FollowupAsync(embed: ToDiscordEmbed(answer.Embed), ephemeral: true, allowedMentions: AllowedMentions.None).ConfigureAwait(false);
         }
         catch (Exception ex)
@@ -467,6 +468,16 @@ public sealed partial class DiscordBot : IManageableServer, IDiscordMessenger, I
             this._logger.LogError(ex, "Error when answering the Discord command {command}.", command.Data.Name);
             await this.AnswerFailureAsync(command, true).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Determines whether the user is a member of the Discord server of the game. The commands also work in other Discord servers.
+    /// </summary>
+    private async ValueTask<bool> IsMemberAsync(ulong userId)
+    {
+        return this._client is { } client
+               && this.GetRoutingGuild(client) is { } guild
+               && await client.Rest.GetGuildUserAsync(guild.Id, userId).ConfigureAwait(false) is not null;
     }
 
     /// <summary>

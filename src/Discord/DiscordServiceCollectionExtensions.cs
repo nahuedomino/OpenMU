@@ -67,7 +67,8 @@ public static class DiscordServiceCollectionExtensions
                 .AddSingleton(provider => new DiscordAccountCommands(
                     new AccountLinkService(() => provider.GetRequiredService<IPersistenceContextProvider>().CreateNewPlayerContext(new GameConfiguration())),
                     culture,
-                    provider.GetRequiredService<ILogger<DiscordAccountCommands>>()))
+                    provider.GetRequiredService<ILogger<DiscordAccountCommands>>(),
+                    new DiscordLinkReward(() => provider.GetRequiredService<IPersistenceContextProvider>().CreateNewPlayerContext(new GameConfiguration()), settings.Bot.LinkRewardGoblinPoints)))
 
                 // The event publisher of the all-in-one deployment depends on the bot, so it's resolved when it's needed.
                 .AddSingleton(provider => new DiscordChatBridge(
