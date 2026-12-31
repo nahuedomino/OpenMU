@@ -9,4 +9,10 @@ namespace MUnique.OpenMU.Discord;
 /// </summary>
 /// <param name="Embed">The answer.</param>
 /// <param name="RoleChanges">The changes of the links, after which the bot updates the roles.</param>
-public sealed record DiscordCommandAnswer(DiscordEmbed Embed, IReadOnlyList<DiscordRoleChange> RoleChanges);
+public sealed record DiscordCommandAnswer(DiscordEmbed Embed, IReadOnlyList<DiscordRoleChange> RoleChanges)
+{
+    /// <summary>
+    /// Gets the identifier of the game account which was linked by the command; otherwise, <c>null</c>.
+    /// </summary>
+    public Guid? LinkedAccountId { get; init; }
+}

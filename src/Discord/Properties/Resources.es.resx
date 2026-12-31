@@ -1,0 +1,534 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+	<!-- 
+		Microsoft ResX Schema
+
+		Version 1.3
+
+		The primary goals of this format is to allow a simple XML format 
+		that is mostly human readable. The generation and parsing of the 
+		various data types are done through the TypeConverter classes 
+		associated with the data types.
+
+		Example:
+
+		... ado.net/XML headers & schema ...
+		<resheader name="resmimetype">text/microsoft-resx</resheader>
+		<resheader name="version">1.3</resheader>
+		<resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+		<resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+		<data name="Name1">this is my long string</data>
+		<data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+		<data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+			[base64 mime encoded serialized .NET Framework object]
+		</data>
+		<data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+			[base64 mime encoded string representing a byte array form of the .NET Framework object]
+		</data>
+
+		There are any number of "resheader" rows that contain simple 
+		name/value pairs.
+
+		Each data row contains a name, and value. The row also contains a 
+		type or mimetype. Type corresponds to a .NET class that support 
+		text/value conversion through the TypeConverter architecture. 
+		Classes that don't support this are serialized and stored with the 
+		mimetype set.
+
+		The mimetype is used for serialized objects, and tells the 
+		ResXResourceReader how to depersist the object. This is currently not 
+		extensible. For a given mimetype the value must be set accordingly:
+
+		Note - application/x-microsoft.net.object.binary.base64 is the format 
+		that the ResXResourceWriter will generate, however the reader can 
+		read any of the formats listed below.
+
+		mimetype: application/x-microsoft.net.object.binary.base64
+		value   : The object must be serialized with 
+			: System.Serialization.Formatters.Binary.BinaryFormatter
+			: and then encoded with base64 encoding.
+
+		mimetype: application/x-microsoft.net.object.soap.base64
+		value   : The object must be serialized with 
+			: System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+			: and then encoded with base64 encoding.
+
+		mimetype: application/x-microsoft.net.object.bytearray.base64
+		value   : The object must be serialized into a byte array 
+			: using a System.ComponentModel.TypeConverter
+			: and then encoded with base64 encoding.
+	-->
+	
+	<xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+		<xsd:element name="root" msdata:IsDataSet="true">
+			<xsd:complexType>
+				<xsd:choice maxOccurs="unbounded">
+					<xsd:element name="data">
+						<xsd:complexType>
+							<xsd:sequence>
+								<xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+								<xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+							</xsd:sequence>
+							<xsd:attribute name="name" type="xsd:string" msdata:Ordinal="1" />
+							<xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+							<xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+						</xsd:complexType>
+					</xsd:element>
+					<xsd:element name="resheader">
+						<xsd:complexType>
+							<xsd:sequence>
+								<xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+							</xsd:sequence>
+							<xsd:attribute name="name" type="xsd:string" use="required" />
+						</xsd:complexType>
+					</xsd:element>
+				</xsd:choice>
+			</xsd:complexType>
+		</xsd:element>
+	</xsd:schema>
+	<resheader name="resmimetype">
+		<value>text/microsoft-resx</value>
+	</resheader>
+	<resheader name="version">
+		<value>1.3</value>
+	</resheader>
+	<resheader name="reader">
+		<value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=2.0.3500.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+	</resheader>
+	<resheader name="writer">
+		<value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=2.0.3500.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+	</resheader>
+  <data name="Bind_AllianceBound" xml:space="preserve">
+    <value>Este canal quedó conectado al chat de la alianza de {0}. Los mensajes se copian en ambos sentidos.</value>
+  </data>
+  <data name="Bind_ChannelInUse" xml:space="preserve">
+    <value>Este canal ya está conectado al chat de otra guild o alianza.</value>
+  </data>
+  <data name="Bind_Created" xml:space="preserve">
+    <value>{1} es el canal del chat de {0}. Pueden verlo los miembros que vincularon su usuario de Discord.</value>
+  </data>
+  <data name="Bind_GuildBound" xml:space="preserve">
+    <value>Este canal quedó conectado al chat de la guild {0}. Los mensajes se copian en ambos sentidos.</value>
+  </data>
+  <data name="Bind_HostedServerUnavailable" xml:space="preserve">
+    <value>El bot no tiene acceso al servidor de Discord del juego.</value>
+  </data>
+  <data name="Bind_ManageChannelRequired" xml:space="preserve">
+    <value>Necesitas permiso para administrar este canal.</value>
+  </data>
+  <data name="Bind_ModeNotAllowed" xml:space="preserve">
+    <value>El dueño del servidor no permite este tipo de conexión.</value>
+  </data>
+  <data name="Bind_NotAllianceMaster" xml:space="preserve">
+    <value>Solo el master de una alianza puede conectar el chat de la alianza.</value>
+  </data>
+  <data name="Bind_NotBound" xml:space="preserve">
+    <value>Este canal no está conectado a ningún chat del juego.</value>
+  </data>
+  <data name="Bind_NotGuildMaster" xml:space="preserve">
+    <value>Solo el guild master puede hacer esto. Elige tu personaje guild master con /character.</value>
+  </data>
+  <data name="Bind_NotInChannel" xml:space="preserve">
+    <value>Usa este comando en un canal de texto de un servidor de Discord.</value>
+  </data>
+  <data name="Bind_ServerNotAllowed" xml:space="preserve">
+    <value>El dueño del servidor no permite conexiones en este servidor de Discord.</value>
+  </data>
+  <data name="Bind_Title" xml:space="preserve">
+    <value>Chat de guild</value>
+  </data>
+  <data name="Bind_TooManyMembers" xml:space="preserve">
+    <value>Discord permite solo {0} miembros por canal, así que no todos los miembros vinculados pueden ver el canal.</value>
+  </data>
+  <data name="Bind_Unbound" xml:space="preserve">
+    <value>Se quitó la conexión de este canal.</value>
+  </data>
+  <data name="Bind_UseCreate" xml:space="preserve">
+    <value>En el servidor de Discord del juego, usa /guildchat create.</value>
+  </data>
+  <data name="BossKilled_Description" xml:space="preserve">
+    <value>¡**{0}** derrotó a **{1}** en {2}!</value>
+  </data>
+  <data name="BossKilled_Title" xml:space="preserve">
+    <value>Boss derrotado</value>
+  </data>
+  <data name="CastleSiege_Title" xml:space="preserve">
+    <value>Castle Siege</value>
+  </data>
+  <data name="CastleSiegeEndedWithoutOwner_Description" xml:space="preserve">
+    <value>La batalla terminó. Ninguna guild es dueña del castillo.</value>
+  </data>
+  <data name="CastleSiegeEndedWithOwner_Description" xml:space="preserve">
+    <value>La batalla terminó. **{0}** es la dueña del castillo.</value>
+  </data>
+  <data name="CastleSiegeReady_Description" xml:space="preserve">
+    <value>La batalla por el castillo empieza {0}.</value>
+  </data>
+  <data name="CastleSiegeRegistration_Description" xml:space="preserve">
+    <value>El registro de guilds para el Castle Siege está abierto hasta {0}.</value>
+  </data>
+  <data name="CastleSiegeStarted_Description" xml:space="preserve">
+    <value>¡Empezó la batalla por el castillo! Termina {0}.</value>
+  </data>
+  <data name="Character_Level" xml:space="preserve">
+    <value>Nivel {0}</value>
+  </data>
+  <data name="Character_MasterLevel" xml:space="preserve">
+    <value>Nivel master {0}</value>
+  </data>
+  <data name="Character_NotFound" xml:space="preserve">
+    <value>No hay ningún personaje con el nombre **{0}**.</value>
+  </data>
+  <data name="Character_NotOfAccount" xml:space="preserve">
+    <value>Tu cuenta no tiene ningún personaje llamado {0}.</value>
+  </data>
+  <data name="Character_Offline" xml:space="preserve">
+    <value>Desconectado</value>
+  </data>
+  <data name="Character_OnlineOn" xml:space="preserve">
+    <value>Conectado en {0}</value>
+  </data>
+  <data name="Character_Resets" xml:space="preserve">
+    <value>Resets {0}</value>
+  </data>
+  <data name="Character_Selected" xml:space="preserve">
+    <value>Ahora apareces como **{0}**.</value>
+  </data>
+  <data name="Chat_ChatBanned" xml:space="preserve">
+    <value>Tienes el chat bloqueado.</value>
+  </data>
+  <data name="Chat_Empty" xml:space="preserve">
+    <value>El mensaje está vacío.</value>
+  </data>
+  <data name="Chat_Filtered" xml:space="preserve">
+    <value>Ese mensaje no está permitido en el juego.</value>
+  </data>
+  <data name="Chat_NoCharacter" xml:space="preserve">
+    <value>Primero elige un personaje de tu cuenta con /character.</value>
+  </data>
+  <data name="Chat_NotBridged" xml:space="preserve">
+    <value>Este canal no está conectado a ningún chat del juego.</value>
+  </data>
+  <data name="Chat_NotMember" xml:space="preserve">
+    <value>Tu personaje {0} no es miembro de la guild o alianza de este canal. Elige otro personaje con /character.</value>
+  </data>
+  <data name="Chat_Sent" xml:space="preserve">
+    <value>El mensaje se envió como {0}.</value>
+  </data>
+  <data name="Chat_Title" xml:space="preserve">
+    <value>Chat</value>
+  </data>
+  <data name="Chat_TooFast" xml:space="preserve">
+    <value>Estás enviando mensajes demasiado rápido. Espera un momento.</value>
+  </data>
+  <data name="Command_Announce_Description" xml:space="preserve">
+    <value>Envía un aviso a todos los jugadores y al canal de anuncios. Para game masters.</value>
+  </data>
+  <data name="Command_Announce_TextOption" xml:space="preserve">
+    <value>El texto del aviso.</value>
+  </data>
+  <data name="Command_Ban_Description" xml:space="preserve">
+    <value>Banea la cuenta de un personaje que está conectado. Para game masters.</value>
+  </data>
+  <data name="Command_Character_Description" xml:space="preserve">
+    <value>Elige el personaje de tu cuenta con el que apareces.</value>
+  </data>
+  <data name="Command_Character_NameOption" xml:space="preserve">
+    <value>El nombre del personaje.</value>
+  </data>
+  <data name="Command_Events_Description" xml:space="preserve">
+    <value>Muestra los eventos de las próximas 24 horas.</value>
+  </data>
+  <data name="Command_Failed" xml:space="preserve">
+    <value>Algo salió mal. Inténtalo de nuevo más tarde.</value>
+  </data>
+  <data name="Command_Guild_Description" xml:space="preserve">
+    <value>Muestra información de una guild.</value>
+  </data>
+  <data name="Command_Guild_GuildOption" xml:space="preserve">
+    <value>El nombre de la guild.</value>
+  </data>
+  <data name="Command_GuildChat_Bind_Description" xml:space="preserve">
+    <value>Conecta este canal al chat de tu guild o alianza.</value>
+  </data>
+  <data name="Command_GuildChat_Create_Description" xml:space="preserve">
+    <value>Crea un canal para el chat de tu guild o alianza en el Discord del juego.</value>
+  </data>
+  <data name="Command_GuildChat_Description" xml:space="preserve">
+    <value>Conecta el chat de tu guild o alianza a un canal de Discord.</value>
+  </data>
+  <data name="Command_GuildChat_ScopeAlliance" xml:space="preserve">
+    <value>Alianza</value>
+  </data>
+  <data name="Command_GuildChat_ScopeGuild" xml:space="preserve">
+    <value>Guild</value>
+  </data>
+  <data name="Command_GuildChat_ScopeOption" xml:space="preserve">
+    <value>El chat de la guild o de la alianza.</value>
+  </data>
+  <data name="Command_GuildChat_Unbind_Description" xml:space="preserve">
+    <value>Quita la conexión de este canal con el chat del juego.</value>
+  </data>
+  <data name="Command_Kick_Description" xml:space="preserve">
+    <value>Desconecta a un personaje del juego. Para game masters.</value>
+  </data>
+  <data name="Command_Link_CodeOption" xml:space="preserve">
+    <value>El código que te dio el juego con /discord link.</value>
+  </data>
+  <data name="Command_Link_Description" xml:space="preserve">
+    <value>Vincula tu usuario de Discord con tu cuenta del juego.</value>
+  </data>
+  <data name="Command_Notify_Description" xml:space="preserve">
+    <value>Activa o desactiva los mensajes directos sobre tu cuenta del juego.</value>
+  </data>
+  <data name="Command_Notify_EnabledOption" xml:space="preserve">
+    <value>Activado o desactivado.</value>
+  </data>
+  <data name="Command_Notify_TypeOption" xml:space="preserve">
+    <value>El tipo de mensajes directos.</value>
+  </data>
+  <data name="Command_Online_Description" xml:space="preserve">
+    <value>Muestra cuántos jugadores hay conectados.</value>
+  </data>
+  <data name="Command_OpenMu_Description" xml:space="preserve">
+    <value>Administra la integración de OpenMU en este servidor de Discord.</value>
+  </data>
+  <data name="Command_Rank_Description" xml:space="preserve">
+    <value>Muestra los mejores personajes.</value>
+  </data>
+  <data name="Command_Say_Description" xml:space="preserve">
+    <value>Envía un mensaje de este canal al chat del juego.</value>
+  </data>
+  <data name="Command_Say_MessageOption" xml:space="preserve">
+    <value>El mensaje.</value>
+  </data>
+  <data name="Command_Setup_Description" xml:space="preserve">
+    <value>Crea los canales y roles que faltan en este servidor de Discord.</value>
+  </data>
+  <data name="Command_Unlink_Description" xml:space="preserve">
+    <value>Quita el vínculo con tu cuenta del juego.</value>
+  </data>
+  <data name="Command_Who_CharacterOption" xml:space="preserve">
+    <value>El nombre del personaje.</value>
+  </data>
+  <data name="Command_Who_Description" xml:space="preserve">
+    <value>Muestra información de un personaje.</value>
+  </data>
+  <data name="Dm_FriendOnline" xml:space="preserve">
+    <value>{0}, de tu lista de amigos, está en línea.</value>
+  </data>
+  <data name="Dm_LetterReceived" xml:space="preserve">
+    <value>{0} recibió una carta de {1}: {2}</value>
+  </data>
+  <data name="Dm_LoginAttempt" xml:space="preserve">
+    <value>Alguien intentó entrar a tu cuenta en {0} mientras estabas conectado. Si no fuiste tú, cambia tu contraseña.</value>
+  </data>
+  <data name="Event_CastleSiege_Description" xml:space="preserve">
+    <value>La batalla por el castillo en el juego. Las guilds se registran dentro del juego.</value>
+  </data>
+  <data name="Event_CastleSiege_Name" xml:space="preserve">
+    <value>Castle Siege</value>
+  </data>
+  <data name="Event_Location" xml:space="preserve">
+    <value>En el juego</value>
+  </data>
+  <data name="Events_None" xml:space="preserve">
+    <value>No hay eventos en las próximas 24 horas.</value>
+  </data>
+  <data name="Events_Title" xml:space="preserve">
+    <value>Próximos eventos</value>
+  </data>
+  <data name="GlobalNotice_Title" xml:space="preserve">
+    <value>Aviso</value>
+  </data>
+  <data name="Gm_Announced" xml:space="preserve">
+    <value>Se envió el aviso: {0}</value>
+  </data>
+  <data name="Gm_AnnouncedPartially" xml:space="preserve">
+    <value>El aviso se envió a {1} de {2} servidores del juego: {0}</value>
+  </data>
+  <data name="Gm_AnnouncementTooLong" xml:space="preserve">
+    <value>El aviso puede tener {0} caracteres como máximo.</value>
+  </data>
+  <data name="Gm_Banned" xml:space="preserve">
+    <value>La cuenta de {0} fue baneada.</value>
+  </data>
+  <data name="Gm_Kicked" xml:space="preserve">
+    <value>{0} fue desconectado.</value>
+  </data>
+  <data name="Gm_NotAllowed" xml:space="preserve">
+    <value>Solo los game masters pueden usar este comando. Necesitas el rol de GM y elegir con /character un personaje game master de tu cuenta vinculada.</value>
+  </data>
+  <data name="Gm_NotOnline" xml:space="preserve">
+    <value>{0} no está en línea.</value>
+  </data>
+  <data name="Gm_Title" xml:space="preserve">
+    <value>Game master</value>
+  </data>
+  <data name="Guild_Master" xml:space="preserve">
+    <value>Guild master: {0}</value>
+  </data>
+  <data name="Guild_Members" xml:space="preserve">
+    <value>Miembros: {0}</value>
+  </data>
+  <data name="Guild_NotFound" xml:space="preserve">
+    <value>No hay ninguna guild con el nombre **{0}**.</value>
+  </data>
+  <data name="Guild_OnlineMembers" xml:space="preserve">
+    <value>En línea: {0}</value>
+  </data>
+  <data name="InvasionEnded_Description" xml:space="preserve">
+    <value>La invasión terminó.</value>
+  </data>
+  <data name="InvasionStarted_Description" xml:space="preserve">
+    <value>¡Los monstruos invaden {0}!</value>
+  </data>
+  <data name="ItemDropped_Description" xml:space="preserve">
+    <value>**{0}** consiguió **{1}** de {2} en {3}.</value>
+  </data>
+  <data name="ItemDropped_Title" xml:space="preserve">
+    <value>Drop raro</value>
+  </data>
+  <data name="ItemQuality_Ancient" xml:space="preserve">
+    <value>Ancient</value>
+  </data>
+  <data name="ItemQuality_Excellent" xml:space="preserve">
+    <value>Excellent</value>
+  </data>
+  <data name="LevelMilestone_Description" xml:space="preserve">
+    <value>¡**{0}** ({1}) llegó al nivel {2}!</value>
+  </data>
+  <data name="LevelMilestone_Title" xml:space="preserve">
+    <value>Logro</value>
+  </data>
+  <data name="Link_InvalidCode" xml:space="preserve">
+    <value>El código no es válido o ya venció. Pide uno nuevo en el juego con /discord link.</value>
+  </data>
+  <data name="Link_Linked" xml:space="preserve">
+    <value>Tu usuario de Discord ya está vinculado con tu cuenta del juego. Apareces como **{0}**; puedes elegir otro personaje con /character.</value>
+  </data>
+  <data name="Link_NotLinked" xml:space="preserve">
+    <value>Tu usuario de Discord no está vinculado con ninguna cuenta del juego. Pide un código en el juego con /discord link y escríbelo aquí con /link.</value>
+  </data>
+  <data name="Link_Title" xml:space="preserve">
+    <value>Cuenta del juego</value>
+  </data>
+  <data name="Link_Unlinked" xml:space="preserve">
+    <value>Tu usuario de Discord ya no está vinculado con ninguna cuenta del juego.</value>
+  </data>
+  <data name="MasterLevelMilestone_Description" xml:space="preserve">
+    <value>¡**{0}** ({1}) llegó al nivel master {2}!</value>
+  </data>
+  <data name="MiniGameEntranceOpened_Description" xml:space="preserve">
+    <value>La entrada cierra {0}.</value>
+  </data>
+  <data name="MiniGameEntranceOpened_Title" xml:space="preserve">
+    <value>{0} abre sus puertas</value>
+  </data>
+  <data name="MiniGameWon_Description" xml:space="preserve">
+    <value>¡**{0}** ganó {1}!</value>
+  </data>
+  <data name="Notify_Changed" xml:space="preserve">
+    <value>Recibes mensajes directos sobre: {0}</value>
+  </data>
+  <data name="Notify_None" xml:space="preserve">
+    <value>nada</value>
+  </data>
+  <data name="Notify_Type_Friend" xml:space="preserve">
+    <value>Amigos en línea</value>
+  </data>
+  <data name="Notify_Type_Letter" xml:space="preserve">
+    <value>Cartas</value>
+  </data>
+  <data name="Notify_Type_Login" xml:space="preserve">
+    <value>Intentos de entrar a tu cuenta</value>
+  </data>
+  <data name="Online_ServerLine" xml:space="preserve">
+    <value>{0}: **{1}** / {2}</value>
+  </data>
+  <data name="Online_ServerOffline" xml:space="preserve">
+    <value>{0}: fuera de línea</value>
+  </data>
+  <data name="Online_Title" xml:space="preserve">
+    <value>Jugadores en línea</value>
+  </data>
+  <data name="Online_Total" xml:space="preserve">
+    <value>Total: **{0}** jugadores</value>
+  </data>
+  <data name="Presence" xml:space="preserve">
+    <value>{0} jugadores en línea</value>
+  </data>
+  <data name="Rank_Empty" xml:space="preserve">
+    <value>Todavía no hay personajes.</value>
+  </data>
+  <data name="Rank_Title" xml:space="preserve">
+    <value>Ranking</value>
+  </data>
+  <data name="ServerFooter" xml:space="preserve">
+    <value>Servidor: {0}</value>
+  </data>
+  <data name="Setup_AdministratorRequired" xml:space="preserve">
+    <value>Solo los administradores pueden configurar este servidor de Discord.</value>
+  </data>
+  <data name="Setup_Adopted" xml:space="preserve">
+    <value>**Ya existían:** {0}</value>
+  </data>
+  <data name="Setup_Created" xml:space="preserve">
+    <value>**Creados:** {0}</value>
+  </data>
+  <data name="Setup_Failed" xml:space="preserve">
+    <value>**Fallaron:** {0}</value>
+  </data>
+  <data name="Setup_FailedHint" xml:space="preserve">
+    <value>Comprueba que el bot tenga los permisos "Gestionar canales" y "Gestionar roles", y que su rol esté por encima de los roles que debe administrar.</value>
+  </data>
+  <data name="Setup_PublicCategories" xml:space="preserve">
+    <value>**Visibles para todos:** {0}, porque no se pudieron crear sus roles.</value>
+  </data>
+  <data name="Setup_Title" xml:space="preserve">
+    <value>Configuración del servidor de Discord</value>
+  </data>
+  <data name="StaffAlert_Text" xml:space="preserve">
+    <value>{0} ({1}) usó /{2} {3}</value>
+  </data>
+  <data name="StaffAlert_Title" xml:space="preserve">
+    <value>Comando de game master</value>
+  </data>
+  <data name="Status_NoServers" xml:space="preserve">
+    <value>No hay ningún servidor del juego en marcha.</value>
+  </data>
+  <data name="Status_Offline" xml:space="preserve">
+    <value>🔴 **{0}**: fuera de línea</value>
+  </data>
+  <data name="Status_Online" xml:space="preserve">
+    <value>🟢 **{0}**: {1} / {2} jugadores</value>
+  </data>
+  <data name="Status_Title" xml:space="preserve">
+    <value>Estado del servidor</value>
+  </data>
+  <data name="Test_Description" xml:space="preserve">
+    <value>Este canal recibe los avisos de la categoría {0}. Este mensaje se envió desde el panel de administración para probarlo.</value>
+  </data>
+  <data name="Test_Title" xml:space="preserve">
+    <value>Mensaje de prueba</value>
+  </data>
+  <data name="Setup_PrivateRolesMissing" xml:space="preserve"><value>Se omitieron los canales privados porque faltan los roles que necesitan.</value></data>
+  <data name="Bind_AlreadyBound" xml:space="preserve">
+    <value>El chat de {0} ya está conectado a {1}. Primero usa /guildchat unbind en ese canal.</value>
+  </data>
+  <data name="LinkReward_Granted" xml:space="preserve">
+    <value>¡Ganaste **{0} Goblin Points**! Te llegan en el juego en un minuto.</value>
+  </data>
+  <data name="LinkReward_AccountAlreadyRewarded" xml:space="preserve">
+    <value>Esta cuenta del juego ya recibió la recompensa por vincularse.</value>
+  </data>
+  <data name="LinkReward_UserAlreadyRewarded" xml:space="preserve">
+    <value>Tu usuario de Discord ya recibió la recompensa por vincularse, con otra cuenta del juego.</value>
+  </data>
+  <data name="LinkReward_NotMember" xml:space="preserve">
+    <value>Únete al servidor de Discord del juego y vincula tu cuenta otra vez ahí para ganar {0} Goblin Points.</value>
+  </data>
+  <data name="LinkReward_Failed" xml:space="preserve">
+    <value>No se pudieron entregar los {0} Goblin Points. Vincula tu cuenta otra vez más tarde.</value>
+  </data>
+</root>

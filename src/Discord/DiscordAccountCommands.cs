@@ -20,6 +20,7 @@ public sealed class DiscordAccountCommands
 
     private readonly AccountLinkService _linkService;
     private readonly CultureInfo _culture;
+    private readonly DiscordLinkReward? _reward;
     private readonly ILogger<DiscordAccountCommands> _logger;
 
     /// <summary>
@@ -28,8 +29,10 @@ public sealed class DiscordAccountCommands
     /// <param name="linkService">The service which links the accounts.</param>
     /// <param name="culture">The culture of the answers.</param>
     /// <param name="logger">The logger.</param>
-    public DiscordAccountCommands(AccountLinkService linkService, CultureInfo culture, ILogger<DiscordAccountCommands> logger)
+    /// <param name="reward">The reward for linking, if there is one.</param>
+    public DiscordAccountCommands(AccountLinkService linkService, CultureInfo culture, ILogger<DiscordAccountCommands> logger, DiscordLinkReward? reward = null)
     {
+        this._reward = reward;
         this._linkService = linkService;
         this._culture = culture;
         this._logger = logger;
@@ -77,6 +80,43 @@ public sealed class DiscordAccountCommands
             this._logger.LogError(ex, "Error when executing the Discord command {command}.", commandName);
             return this.Answer(nameof(Resources.Command_Failed));
         }
+    }
+
+    /// <summary>
+    /// Grants the reward for linking, if the command linked an account and there is a reward, and adds the result to the answer.
+    /// </summary>
+    /// <param name="answer">The answer of the command.</param>
+    /// <param name="userId">The identifier of the Discord user who used the command.</param>
+    /// <param name="isMemberAsync">The function which determines whether the user is a member of the Discord server of the game.</param>
+    /// <returns>The answer with the result of the reward.</returns>
+    public async ValueTask<DiscordCommandAnswer> AddLinkRewardAsync(DiscordCommandAnswer answer, ulong userId, Func<ValueTask<bool>> isMemberAsync)
+    {
+        if (answer.LinkedAccountId is not { } accountId || this._reward is not { IsEnabled: true } reward)
+        {
+            return answer;
+        }
+
+        string resourceKey;
+        try
+        {
+            resourceKey = !await isMemberAsync().ConfigureAwait(false)
+                ? nameof(Resources.LinkReward_NotMember)
+                : await reward.GrantAsync(accountId, userId).ConfigureAwait(false) switch
+                {
+                    DiscordLinkRewardResult.Granted => nameof(Resources.LinkReward_Granted),
+                    DiscordLinkRewardResult.AccountAlreadyRewarded => nameof(Resources.LinkReward_AccountAlreadyRewarded),
+                    _ => nameof(Resources.LinkReward_UserAlreadyRewarded),
+                };
+        }
+        catch (Exception ex)
+        {
+            // The account is linked anyway, and linking again tries it again.
+            this._logger.LogError(ex, "The reward for linking the Discord user {userId} couldn't be granted.", userId);
+            resourceKey = nameof(Resources.LinkReward_Failed);
+        }
+
+        var text = DiscordCommands.GetText(this._culture, resourceKey, reward.GoblinPoints);
+        return answer with { Embed = answer.Embed with { Description = answer.Embed.Description + "\n\n" + text } };
     }
 
     /// <summary>
@@ -146,7 +186,7 @@ public sealed class DiscordAccountCommands
             roleChanges.Add(new(replacedUserId, false));
         }
 
-        return this.Answer(nameof(Resources.Link_Linked), roleChanges, DiscordMessageFormatter.Escape(result.CharacterName ?? "-"));
+        return this.Answer(nameof(Resources.Link_Linked), roleChanges, DiscordMessageFormatter.Escape(result.CharacterName ?? "-")) with { LinkedAccountId = result.AccountId };
     }
 
     private async ValueTask<DiscordCommandAnswer> UnlinkAsync(ulong userId)

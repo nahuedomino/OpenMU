@@ -49,6 +49,12 @@ public class DiscordBotSettings
     public DiscordChatBridgeSettings ChatBridge { get; set; } = new();
 
     /// <summary>
+    /// Gets or sets the Goblin Points which a member of the Discord server gets for linking a game account,
+    /// once per game account and once per Discord user. With 0, there is no reward.
+    /// </summary>
+    public int LinkRewardGoblinPoints { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the bot creates a scheduled event on the Discord server for the next castle siege.
     /// It requires the permission to create events.
     /// </summary>

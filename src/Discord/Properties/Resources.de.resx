@@ -516,4 +516,19 @@
   <data name="Bind_AlreadyBound" xml:space="preserve">
     <value>Der Chat von {0} ist bereits mit {1} verbunden. Verwende zuerst /guildchat unbind in diesem Kanal.</value>
   </data>
+  <data name="LinkReward_Granted" xml:space="preserve">
+    <value>Du bekommst **{0} Goblin Points**! Sie kommen innerhalb einer Minute im Spiel an.</value>
+  </data>
+  <data name="LinkReward_AccountAlreadyRewarded" xml:space="preserve">
+    <value>Dieser Spielaccount hat die Belohnung für das Verknüpfen schon bekommen.</value>
+  </data>
+  <data name="LinkReward_UserAlreadyRewarded" xml:space="preserve">
+    <value>Dein Discord-Benutzer hat die Belohnung für das Verknüpfen schon mit einem anderen Spielaccount bekommen.</value>
+  </data>
+  <data name="LinkReward_NotMember" xml:space="preserve">
+    <value>Tritt dem Discord-Server des Spiels bei und verknüpfe deinen Account dort noch einmal, um {0} Goblin Points zu bekommen.</value>
+  </data>
+  <data name="LinkReward_Failed" xml:space="preserve">
+    <value>Die {0} Goblin Points konnten nicht vergeben werden. Bitte verknüpfe deinen Account später noch einmal.</value>
+  </data>
 </root>
