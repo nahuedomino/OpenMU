@@ -360,12 +360,16 @@ public sealed partial class DiscordBot : IManageableServer, IDiscordMessenger, I
             return (ApplicationCommandProperties)builder.Build();
         }).Append(this.CreateAdministrationCommand()).Concat(this.CreateChatCommands()).Concat(this.CreateExtraCommands()).ToArray();
 
-        // Guild-owned chat channels need /link, /guildchat and /say outside the routing guild, too.
-        await ((IDiscordClient)client).BulkOverwriteGlobalApplicationCommand(commands).ConfigureAwait(false);
+        // MU Volta: only one of both registrations, because Discord lists a command twice which is registered globally and
+        // for a Discord server. The registration for our Discord server is available immediately.
         if (this._settings.GuildId is { } guildId && client.GetGuild(guildId) is { } guild)
         {
-            // Keep immediate availability on the main Discord server.
             await guild.BulkOverwriteApplicationCommandAsync(commands).ConfigureAwait(false);
+            await ((IDiscordClient)client).BulkOverwriteGlobalApplicationCommand([]).ConfigureAwait(false);
+        }
+        else
+        {
+            await ((IDiscordClient)client).BulkOverwriteGlobalApplicationCommand(commands).ConfigureAwait(false);
         }
     }
 
