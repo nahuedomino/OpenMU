@@ -249,6 +249,11 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             return;
         }
 
+        if (this.IsWaitingBeforeHunting())
+        {
+            return;
+        }
+
         await this._combatHandler.PerformDrainLifeRecoveryAsync().ConfigureAwait(false);
         await this._itemPickupHandler.PickupItemsAsync().ConfigureAwait(false);
 
@@ -306,6 +311,22 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             return true;
         }
 
+        return false;
+    }
+
+    private bool IsWaitingBeforeHunting()
+    {
+        if (this._player.ShouldWaitBeforeHunting is not { } shouldWait)
+        {
+            return false;
+        }
+
+        if (shouldWait())
+        {
+            return true;
+        }
+
+        this._player.ShouldWaitBeforeHunting = null;
         return false;
     }
 

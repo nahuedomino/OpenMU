@@ -74,6 +74,13 @@ public class OfflinePlayer : Player
     private volatile DeathSite? _deathSiteToAvoid;
 
     /// <summary>
+    /// Gets or sets a check whether the player should still wait before it starts to hunt. While it returns
+    /// <c>true</c>, the player buffs and heals, but doesn't attack, walk or pick up items. It isn't asked anymore
+    /// after it returned <c>false</c>. MU Volta: after a restart, a party waits for the buffs of its elf.
+    /// </summary>
+    public Func<bool>? ShouldWaitBeforeHunting { get; set; }
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="OfflinePlayer"/> class.
     /// </summary>
     /// <param name="gameContext">The game context.</param>

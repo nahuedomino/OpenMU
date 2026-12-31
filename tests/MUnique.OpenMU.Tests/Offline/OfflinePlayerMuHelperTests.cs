@@ -96,6 +96,45 @@ public class OfflinePlayerMuHelperTests
         }
     }
 
+    /// <summary>
+    /// The running helper buffs while it should wait before hunting, but it doesn't reach its attack step (which starts
+    /// with loading the bow). Afterwards it isn't asked again.
+    /// </summary>
+    [Test]
+    public async ValueTask BuffsButDoesNotHuntWhileItShouldWaitAsync()
+    {
+        var player = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        var infinityArrow = await BuffHandlerTests.AddInfinityArrowAsync(player).ConfigureAwait(false);
+        player.MuHelperSettings = new MuHelperSettings { BuffSkill0Id = infinityArrow.Number };
+        player.Attributes![Stats.CurrentHealth] = 100;
+        player.Attributes[Stats.CurrentMana] = 60;
+        player.Attributes.AddElement(new ConstantElement(1), Stats.AmmunitionConsumptionRate);
+        var inventory = player.Inventory!;
+        await inventory.AddItemAsync(InventoryConstants.RightHandSlot, AmmunitionHandlerTests.CreateItem(5, isAmmunition: false, InventoryConstants.RightHandSlot)).ConfigureAwait(false);
+        await inventory.AddItemAsync(30, AmmunitionHandlerTests.CreateItem(15, isAmmunition: true, InventoryConstants.LeftHandSlot)).ConfigureAwait(false);
+        var shouldWait = true;
+        player.ShouldWaitBeforeHunting = () => shouldWait;
+
+        var helper = new OfflinePlayerMuHelper(player);
+        try
+        {
+            helper.Start();
+            Assert.That(() => player.MagicEffectList.HasEffect(infinityArrow.MagicEffectDef!), Is.True.After(5000, 100));
+            await Task.Delay(1500).ConfigureAwait(false);
+            Assert.That(inventory.EquippedAmmunitionItem, Is.Null);
+
+            shouldWait = false;
+            Assert.That(() => inventory.EquippedAmmunitionItem, Is.Not.Null.After(5000, 100));
+            Assert.That(player.ShouldWaitBeforeHunting, Is.Null);
+        }
+        finally
+        {
+            await helper.DisposeAsync().ConfigureAwait(false);
+            await player.MagicEffectList.ClearAllEffectsAsync().ConfigureAwait(false);
+        }
+    }
+
     private async ValueTask<OfflinePlayer> CreateOfflinePlayerAsync()
     {
         return await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(this._gameContext).ConfigureAwait(false);
