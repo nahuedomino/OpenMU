@@ -290,12 +290,89 @@ public class GuildActionTest : GuildTestBase
         return await this.GuildServer.GetGuildIdByNameAsync(secondGuildName).ConfigureAwait(false);
     }
 
+    private async ValueTask<Player> AddGuildOfficerAsync(GuildPosition position)
+    {
+        var member = await PlayerTestHelper.CreatePlayerAsync(this._player.GameContext).ConfigureAwait(false);
+        member.SelectedCharacter!.Name = "Officer";
+        member.SelectedCharacter.Id = Guid.NewGuid();
+        await this._player.CurrentMap!.AddAsync(member).ConfigureAwait(false);
+        member.GuildStatus = new GuildMemberStatus(this._guildMasterPlayer.GuildStatus!.GuildId, position);
+        return member;
+    }
+
     private async ValueTask RequestGuildAndRespondAsync(bool acceptRequest)
     {
         var guildRequestAction = new GuildRequestAction();
         await guildRequestAction.RequestGuildAsync(this._player, this._guildMasterPlayer.Id).ConfigureAwait(false);
         var guildResponseAction = new GuildRequestAnswerAction();
         await guildResponseAction.AnswerRequestAsync(this._guildMasterPlayer, acceptRequest).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Tests that the assistant master can accept a new member, who gets into the guild as a normal member.
+    /// </summary>
+    [Test]
+    public async ValueTask AssistantMasterAcceptsNewMemberAsync()
+    {
+        var assistant = await this.AddGuildOfficerAsync(GuildPosition.AssistantMaster).ConfigureAwait(false);
+        await new GuildRequestAction().RequestGuildAsync(this._player, assistant.Id).ConfigureAwait(false);
+        Assert.That(assistant.LastGuildRequester, Is.SameAs(this._player));
+        Mock.Get(assistant.ViewPlugIns.GetPlugIn<IShowGuildJoinRequestPlugIn>()!).Verify(g => g!.ShowGuildJoinRequestAsync(this._player), Times.Once);
+
+        await new GuildRequestAnswerAction().AnswerRequestAsync(assistant, true).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(this._player.GuildStatus?.GuildId, Is.EqualTo(this._guildMasterPlayer.GuildStatus!.GuildId));
+            Assert.That(this._player.GuildStatus?.Position, Is.EqualTo(GuildPosition.NormalMember));
+            Assert.That(assistant.LastGuildRequester, Is.Null);
+        });
+        Mock.Get(this._player.ViewPlugIns.GetPlugIn<IGuildJoinResponsePlugIn>()!).Verify(g => g!.ShowGuildJoinResponseAsync(GuildRequestAnswerResult.Accepted), Times.Once);
+    }
+
+    /// <summary>
+    /// Tests that the assistant master can refuse a new member.
+    /// </summary>
+    [Test]
+    public async ValueTask AssistantMasterRefusesNewMemberAsync()
+    {
+        var assistant = await this.AddGuildOfficerAsync(GuildPosition.AssistantMaster).ConfigureAwait(false);
+        await new GuildRequestAction().RequestGuildAsync(this._player, assistant.Id).ConfigureAwait(false);
+        await new GuildRequestAnswerAction().AnswerRequestAsync(assistant, false).ConfigureAwait(false);
+
+        Assert.That(this._player.GuildStatus, Is.Null);
+        Mock.Get(this._player.ViewPlugIns.GetPlugIn<IGuildJoinResponsePlugIn>()!).Verify(g => g!.ShowGuildJoinResponseAsync(GuildRequestAnswerResult.Refused), Times.Once);
+    }
+
+    /// <summary>
+    /// Tests that other guild members don't get join requests.
+    /// </summary>
+    /// <param name="position">The position of the requested guild member.</param>
+    [TestCase(GuildPosition.NormalMember)]
+    [TestCase(GuildPosition.BattleMaster)]
+    public async ValueTask OtherMembersGetNoJoinRequestAsync(GuildPosition position)
+    {
+        var member = await this.AddGuildOfficerAsync(position).ConfigureAwait(false);
+        await new GuildRequestAction().RequestGuildAsync(this._player, member.Id).ConfigureAwait(false);
+
+        Assert.That(member.LastGuildRequester, Is.Null);
+        Mock.Get(this._player.ViewPlugIns.GetPlugIn<IGuildJoinResponsePlugIn>()!).Verify(g => g!.ShowGuildJoinResponseAsync(GuildRequestAnswerResult.NotTheGuildMaster), Times.Once);
+    }
+
+    /// <summary>
+    /// Tests that an assistant master which lost its position in the meantime can't accept the request anymore.
+    /// </summary>
+    [Test]
+    public async ValueTask DemotedAssistantMasterCannotAcceptAsync()
+    {
+        var assistant = await this.AddGuildOfficerAsync(GuildPosition.AssistantMaster).ConfigureAwait(false);
+        await new GuildRequestAction().RequestGuildAsync(this._player, assistant.Id).ConfigureAwait(false);
+        assistant.GuildStatus = new GuildMemberStatus(assistant.GuildStatus!.GuildId, GuildPosition.NormalMember);
+        await new GuildRequestAnswerAction().AnswerRequestAsync(assistant, true).ConfigureAwait(false);
+
+        Assert.That(this._player.GuildStatus, Is.Null);
+        Assert.That(assistant.LastGuildRequester, Is.Null);
+        Mock.Get(this._player.ViewPlugIns.GetPlugIn<IGuildJoinResponsePlugIn>()!).Verify(g => g!.ShowGuildJoinResponseAsync(GuildRequestAnswerResult.NotTheGuildMaster), Times.Once);
     }
 
     /// <summary>

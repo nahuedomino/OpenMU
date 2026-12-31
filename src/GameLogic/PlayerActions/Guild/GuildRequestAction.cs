@@ -10,15 +10,15 @@ using MUnique.OpenMU.GameLogic.Views.Guild;
 using MUnique.OpenMU.Interfaces;
 
 /// <summary>
-/// Action to request guild membership from a guild master player.
+/// Action to request guild membership from a guild master or assistant master player.
 /// </summary>
 public class GuildRequestAction
 {
     /// <summary>
-    /// Requests the guild from the guild master player with the specified id.
+    /// Requests the guild from the guild master or assistant master player with the specified id.
     /// </summary>
     /// <param name="player">The player.</param>
-    /// <param name="guildMasterId">The guild master identifier.</param>
+    /// <param name="guildMasterId">The identifier of the guild master or assistant master.</param>
     public async ValueTask RequestGuildAsync(Player player, ushort guildMasterId)
     {
         if (player.Level < 6)
@@ -35,10 +35,10 @@ public class GuildRequestAction
 
         var guildMaster = player.CurrentMap?.GetObject(guildMasterId) as Player;
 
-        if (guildMaster?.GuildStatus?.Position != GuildPosition.GuildMaster)
+        if (guildMaster is null || !CanAcceptMembers(guildMaster))
         {
             await player.InvokeViewPlugInAsync<IGuildJoinResponsePlugIn>(p => p.ShowGuildJoinResponseAsync(GuildRequestAnswerResult.NotTheGuildMaster)).ConfigureAwait(false);
-            return; // targeted player not in a guild or not the guild master
+            return; // targeted player not in a guild, or not allowed to accept members
         }
 
         if (await IsGuildJoinDeniedAsync(player, guildMaster).ConfigureAwait(false))
@@ -57,10 +57,19 @@ public class GuildRequestAction
     }
 
     /// <summary>
+    /// Determines whether the player may accept new members into its guild.
+    /// Next to the guild master, the assistant master can do that, too.
+    /// </summary>
+    /// <param name="player">The player which should accept the new member.</param>
+    /// <returns><c>true</c>, if the player may accept new members; otherwise, <c>false</c>.</returns>
+    internal static bool CanAcceptMembers(Player player)
+        => player.GuildStatus?.Position is GuildPosition.GuildMaster or GuildPosition.AssistantMaster;
+
+    /// <summary>
     /// Determines whether a <see cref="IGuildJoinRequestingPlugIn"/> denies the request to join the guild.
     /// </summary>
     /// <param name="requester">The player which requests to join the guild.</param>
-    /// <param name="guildMaster">The guild master.</param>
+    /// <param name="guildMaster">The guild master or assistant master which got the request.</param>
     /// <returns><c>true</c>, if the request is denied; otherwise, <c>false</c>.</returns>
     internal static async ValueTask<bool> IsGuildJoinDeniedAsync(Player requester, Player guildMaster)
     {

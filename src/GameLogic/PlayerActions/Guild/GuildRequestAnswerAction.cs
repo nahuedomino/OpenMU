@@ -8,7 +8,7 @@ using MUnique.OpenMU.GameLogic.Views.Guild;
 using MUnique.OpenMU.Interfaces;
 
 /// <summary>
-/// Action for a guild master player to answer the guild membership request.
+/// Action for a guild master or assistant master player to answer the guild membership request.
 /// </summary>
 public class GuildRequestAnswerAction
 {
@@ -38,9 +38,10 @@ public class GuildRequestAnswerAction
             return;
         }
 
-        if (player.GuildStatus?.Position != GuildPosition.GuildMaster)
+        if (!GuildRequestAction.CanAcceptMembers(player))
         {
-            player.Logger.LogWarning("Suspicious request for player with name: {0} (player is not a guild master), could be hack attempt.", player.Name);
+            player.Logger.LogWarning("Suspicious request for player with name: {0} (player is neither a guild master nor an assistant master), could be hack attempt.", player.Name);
+            player.LastGuildRequester = null;
             await lastGuildRequester.InvokeViewPlugInAsync<IGuildJoinResponsePlugIn>(p => p.ShowGuildJoinResponseAsync(GuildRequestAnswerResult.NotTheGuildMaster)).ConfigureAwait(false);
             return;
         }
@@ -61,7 +62,7 @@ public class GuildRequestAnswerAction
 
         if (accept)
         {
-            await guildServer.CreateGuildMemberAsync(player.GuildStatus.GuildId, lastGuildRequester.SelectedCharacter.Id, lastGuildRequester.SelectedCharacter.Name, GuildPosition.NormalMember, ((IGameServerContext)player.GameContext).Id).ConfigureAwait(false);
+            await guildServer.CreateGuildMemberAsync(player.GuildStatus!.GuildId, lastGuildRequester.SelectedCharacter.Id, lastGuildRequester.SelectedCharacter.Name, GuildPosition.NormalMember, ((IGameServerContext)player.GameContext).Id).ConfigureAwait(false);
         }
 
         await lastGuildRequester.InvokeViewPlugInAsync<IGuildJoinResponsePlugIn>(p => p.ShowGuildJoinResponseAsync(accept ? GuildRequestAnswerResult.Accepted : GuildRequestAnswerResult.Refused)).ConfigureAwait(false);

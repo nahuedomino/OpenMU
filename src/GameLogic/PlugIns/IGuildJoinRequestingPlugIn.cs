@@ -20,7 +20,7 @@ public interface IGuildJoinRequestingPlugIn
     /// Is called when a player requests to join the guild of a guild master, and when the guild master accepts it.
     /// </summary>
     /// <param name="requester">The player which requests to join the guild.</param>
-    /// <param name="guildMaster">The guild master.</param>
+    /// <param name="guildMaster">The guild master or assistant master which got the request.</param>
     /// <param name="eventArgs">The <see cref="CancelEventArgs"/> instance containing the event data. The request can be denied by setting <see cref="CancelEventArgs.Cancel"/> to <c>true</c>.
     /// The plugin should then show the reason to the requester.</param>
     ValueTask GuildJoinRequestingAsync(Player requester, Player guildMaster, CancelEventArgs eventArgs);
