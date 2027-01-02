@@ -77,12 +77,28 @@ public class CompanionStatTest
     }
 
     /// <summary>
+    /// Tests that the same request sent twice, e.g. by a double tap, is only assigned once.
+    /// </summary>
+    [Test]
+    public async Task RepeatedRequestIsAssignedOnceAsync()
+    {
+        var before = this.GetStrength(await this.GetCharacterAsync().ConfigureAwait(false));
+
+        var first = await this.AssignAsync(CompanionStat.Strength, 10, before).ConfigureAwait(false);
+        var second = await this.AssignAsync(CompanionStat.Strength, 10, before).ConfigureAwait(false);
+
+        Assert.That(first.Outcome, Is.EqualTo(CompanionStatOutcome.Assigned));
+        Assert.That(second.Outcome, Is.EqualTo(CompanionStatOutcome.ValueChanged));
+        Assert.That(this._player.SelectedCharacter!.LevelUpPoints, Is.EqualTo(90));
+    }
+
+    /// <summary>
     /// Tests that another character than the played one can't be changed, because it's loaded by the session.
     /// </summary>
     [Test]
     public async Task OtherCharacterIsBusyAsync()
     {
-        var result = await this._companion.AssignCompanionStatAsync(LoginName, "Other", CompanionStat.Strength, 1, CancellationToken.None).ConfigureAwait(false);
+        var result = await this._companion.AssignCompanionStatAsync(LoginName, "Other", CompanionStat.Strength, 1, null, CancellationToken.None).ConfigureAwait(false);
 
         Assert.That(result.Outcome, Is.EqualTo(CompanionStatOutcome.Busy));
     }
@@ -145,8 +161,8 @@ public class CompanionStatTest
         character.CharacterClass.StatAttributes.Remove(strength);
         character.CharacterClass.StatAttributes.Add(new DataModel.Configuration.StatAttributeDefinition(maximum, 28, true));
 
-        var result = CompanionStatRules.Assign(character, [], CompanionStat.Strength, 50);
-        var again = CompanionStatRules.Assign(character, [], CompanionStat.Strength, 50);
+        var result = CompanionStatRules.Assign(character, [], CompanionStat.Strength, 50, null);
+        var again = CompanionStatRules.Assign(character, [], CompanionStat.Strength, 50, null);
 
         Assert.That(result.Assigned, Is.EqualTo(5));
         Assert.That(result.Character!.FreePoints, Is.EqualTo(95));
@@ -159,6 +175,6 @@ public class CompanionStatTest
     private async ValueTask<CompanionCharacter> GetCharacterAsync()
         => (await this._companion.GetCompanionSessionAsync(LoginName, CancellationToken.None).ConfigureAwait(false))!.Character!;
 
-    private ValueTask<CompanionStatResult> AssignAsync(CompanionStat stat, ushort amount)
-        => this._companion.AssignCompanionStatAsync(LoginName, CharacterName, stat, amount, CancellationToken.None);
+    private ValueTask<CompanionStatResult> AssignAsync(CompanionStat stat, ushort amount, int? expectedValue = null)
+        => this._companion.AssignCompanionStatAsync(LoginName, CharacterName, stat, amount, expectedValue, CancellationToken.None);
 }

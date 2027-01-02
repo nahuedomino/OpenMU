@@ -46,7 +46,7 @@ public class PlayerCompanionController(PlayerCompanionOperations operations) : C
     /// </returns>
     [HttpPost("{characterName}/stats")]
     public async Task<IActionResult> AssignStatAsync(string loginName, string characterName, [FromBody] CompanionStatRequest request, CancellationToken cancellationToken)
-        => await operations.AssignStatAsync(loginName, characterName, request.Stat!.Value, (ushort)request.Amount, cancellationToken).ConfigureAwait(false) is { } result
+        => await operations.AssignStatAsync(loginName, characterName, request.Stat!.Value, (ushort)request.Amount, request.ExpectedValue, cancellationToken).ConfigureAwait(false) is { } result
             ? this.Ok(result)
             : this.NotFound();
 }

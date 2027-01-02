@@ -17,12 +17,18 @@ public static class CompanionStatRules
     /// <param name="character">The character.</param>
     /// <param name="stat">The stat.</param>
     /// <param name="amount">The amount of points.</param>
+    /// <param name="expectedValue">The value of the stat which the player saw, so that a repeated request isn't assigned twice; <c>null</c> skips the check.</param>
     /// <returns>The reason why not; <c>null</c>, if they can be assigned.</returns>
-    public static CompanionStatOutcome? Check(CompanionCharacter character, CompanionStat stat, int amount)
+    public static CompanionStatOutcome? Check(CompanionCharacter character, CompanionStat stat, int amount, int? expectedValue)
     {
         if (character.Stats.FirstOrDefault(s => s.Stat == stat) is not { } value)
         {
             return CompanionStatOutcome.StatNotAvailable;
+        }
+
+        if (expectedValue is { } expected && expected != value.Value)
+        {
+            return CompanionStatOutcome.ValueChanged;
         }
 
         if (value.Value >= value.Maximum)
@@ -40,11 +46,12 @@ public static class CompanionStatRules
     /// <param name="experienceTable">The experience table.</param>
     /// <param name="stat">The stat.</param>
     /// <param name="amount">The amount of points.</param>
+    /// <param name="expectedValue">The value of the stat which the player saw, so that a repeated request isn't assigned twice; <c>null</c> skips the check.</param>
     /// <returns>The result.</returns>
-    public static CompanionStatResult Assign(Character character, long[] experienceTable, CompanionStat stat, ushort amount)
+    public static CompanionStatResult Assign(Character character, long[] experienceTable, CompanionStat stat, ushort amount, int? expectedValue)
     {
         var before = CompanionCharacterReader.Read(character, experienceTable);
-        if (Check(before, stat, amount) is { } refusal)
+        if (Check(before, stat, amount, expectedValue) is { } refusal)
         {
             return new(refusal, 0, before);
         }

@@ -18,6 +18,6 @@ public sealed partial class GameServer : IPlayerCompanionServer
         => this.Companion.GetCompanionSessionAsync(loginName, cancellationToken);
 
     /// <inheritdoc />
-    public ValueTask<CompanionStatResult> AssignCompanionStatAsync(string loginName, string characterName, CompanionStat stat, ushort amount, CancellationToken cancellationToken)
-        => this.Companion.AssignCompanionStatAsync(loginName, characterName, stat, amount, cancellationToken);
+    public ValueTask<CompanionStatResult> AssignCompanionStatAsync(string loginName, string characterName, CompanionStat stat, ushort amount, int? expectedValue, CancellationToken cancellationToken)
+        => this.Companion.AssignCompanionStatAsync(loginName, characterName, stat, amount, expectedValue, cancellationToken);
 }

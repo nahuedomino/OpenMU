@@ -129,7 +129,7 @@ public class PlayerCompanionOperationsTests
     {
         var server = this._server.As<IPlayerCompanionServer>();
         server.Setup(s => s.GetCompanionSessionAsync("hero", It.IsAny<CancellationToken>())).ReturnsAsync(new CompanionSession(null));
-        server.Setup(s => s.AssignCompanionStatAsync("hero", "Hero", CompanionStat.Strength, 10, It.IsAny<CancellationToken>()))
+        server.Setup(s => s.AssignCompanionStatAsync("hero", "Hero", CompanionStat.Strength, 10, null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new CompanionStatResult(CompanionStatOutcome.Assigned, 10));
 
         Assert.That((await this.AssignAsync("Hero", 10).ConfigureAwait(false))!.Assigned, Is.EqualTo(10));
@@ -167,7 +167,7 @@ public class PlayerCompanionOperationsTests
     private IPlayerContext CreateContext() => this._persistence.CreateNewPlayerContext(this._configuration);
 
     private ValueTask<CompanionStatResult?> AssignAsync(string characterName, ushort amount)
-        => this._operations.AssignStatAsync("hero", characterName, CompanionStat.Strength, amount, CancellationToken.None);
+        => this._operations.AssignStatAsync("hero", characterName, CompanionStat.Strength, amount, null, CancellationToken.None);
 
     private async Task AssertUnchangedAsync()
     {

@@ -56,23 +56,24 @@ public sealed class PlayerCompanionOperations(IServerProvider servers, IPersiste
     /// <param name="characterName">The character name.</param>
     /// <param name="stat">The stat.</param>
     /// <param name="amount">The amount of points.</param>
+    /// <param name="expectedValue">The value of the stat which the player saw, so that a repeated request isn't assigned twice; <c>null</c> skips the check.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The result; <c>null</c>, if the account has no such character.</returns>
     [NotExposedToAgents("Only the player decides about the points of a character; agents have characters_update.")]
-    public ValueTask<CompanionStatResult?> AssignStatAsync(string loginName, string characterName, CompanionStat stat, ushort amount, CancellationToken cancellationToken)
+    public ValueTask<CompanionStatResult?> AssignStatAsync(string loginName, string characterName, CompanionStat stat, ushort amount, int? expectedValue, CancellationToken cancellationToken)
         => executor.ExecuteAsync(
             AdminRoles.Companion,
             "companion_assign_stat",
             new { loginName, characterName, stat = stat.ToString(), amount },
-            _ => this.AssignStatCoreAsync(loginName, characterName, stat, amount, cancellationToken),
+            _ => this.AssignStatCoreAsync(loginName, characterName, stat, amount, expectedValue, cancellationToken),
             cancellationToken,
             result => result?.Outcome == CompanionStatOutcome.Assigned);
 
-    private async ValueTask<CompanionStatResult?> AssignStatCoreAsync(string loginName, string characterName, CompanionStat stat, ushort amount, CancellationToken cancellationToken)
+    private async ValueTask<CompanionStatResult?> AssignStatCoreAsync(string loginName, string characterName, CompanionStat stat, ushort amount, int? expectedValue, CancellationToken cancellationToken)
     {
         if (await this.FindSessionAsync(loginName, cancellationToken).ConfigureAwait(false) is { } live)
         {
-            return await live.Server.AssignCompanionStatAsync(loginName, characterName, stat, amount, cancellationToken).ConfigureAwait(false);
+            return await live.Server.AssignCompanionStatAsync(loginName, characterName, stat, amount, expectedValue, cancellationToken).ConfigureAwait(false);
         }
 
         // Reservation identifiers above the byte range can't collide with the ones of game servers.
@@ -99,7 +100,7 @@ public sealed class PlayerCompanionOperations(IServerProvider servers, IPersiste
                 return null;
             }
 
-            var result = CompanionStatRules.Assign(character, CharacterLevelEditor.CreateExperienceTable(configuration), stat, amount);
+            var result = CompanionStatRules.Assign(character, CharacterLevelEditor.CreateExperienceTable(configuration), stat, amount, expectedValue);
             if (result.Outcome == CompanionStatOutcome.Assigned
                 && !await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
             {

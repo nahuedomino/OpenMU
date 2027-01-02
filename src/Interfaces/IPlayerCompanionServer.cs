@@ -29,7 +29,8 @@ public interface IPlayerCompanionServer
     /// <param name="characterName">The name of the character.</param>
     /// <param name="stat">The stat.</param>
     /// <param name="amount">The amount of points.</param>
+    /// <param name="expectedValue">The value of the stat which the player saw, so that a repeated request isn't assigned twice; <c>null</c> skips the check.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The result.</returns>
-    ValueTask<CompanionStatResult> AssignCompanionStatAsync(string loginName, string characterName, CompanionStat stat, ushort amount, CancellationToken cancellationToken);
+    ValueTask<CompanionStatResult> AssignCompanionStatAsync(string loginName, string characterName, CompanionStat stat, ushort amount, int? expectedValue, CancellationToken cancellationToken);
 }

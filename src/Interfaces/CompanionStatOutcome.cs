@@ -33,6 +33,11 @@ public enum CompanionStatOutcome
     StatNotAvailable,
 
     /// <summary>
+    /// The stat has another value than the player saw, e.g. because the same request was sent twice.
+    /// </summary>
+    ValueChanged,
+
+    /// <summary>
     /// The character is in a mini game, where points can't be assigned in bulk, like with the chat commands.
     /// </summary>
     InMiniGame,

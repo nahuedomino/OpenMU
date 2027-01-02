@@ -23,4 +23,9 @@ public class CompanionStatRequest
     /// </summary>
     [Range(1, ushort.MaxValue)]
     public int Amount { get; set; }
+
+    /// <summary>
+    /// Gets or sets the value of the stat which the player saw. When it's set, a repeated request is refused instead of assigned twice.
+    /// </summary>
+    public int? ExpectedValue { get; set; }
 }

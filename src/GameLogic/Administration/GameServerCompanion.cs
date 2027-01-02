@@ -26,7 +26,7 @@ public sealed class GameServerCompanion(IGameContext context) : IPlayerCompanion
     }
 
     /// <inheritdoc />
-    public async ValueTask<CompanionStatResult> AssignCompanionStatAsync(string loginName, string characterName, CompanionStat stat, ushort amount, CancellationToken cancellationToken)
+    public async ValueTask<CompanionStatResult> AssignCompanionStatAsync(string loginName, string characterName, CompanionStat stat, ushort amount, int? expectedValue, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfZero(amount);
         if (await this.FindPlayerAsync(loginName).ConfigureAwait(false) is not { } player)
@@ -45,7 +45,7 @@ public sealed class GameServerCompanion(IGameContext context) : IPlayerCompanion
                     return new CompanionStatResult(CompanionStatOutcome.Busy);
                 }
 
-                if (CompanionStatRules.Check(before, stat, amount) is { } refusal)
+                if (CompanionStatRules.Check(before, stat, amount, expectedValue) is { } refusal)
                 {
                     return new CompanionStatResult(refusal, 0, before);
                 }
