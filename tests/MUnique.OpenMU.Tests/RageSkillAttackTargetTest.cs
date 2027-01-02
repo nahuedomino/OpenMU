@@ -101,7 +101,23 @@ internal class RageSkillAttackTargetTest
             .Verify(v => v.ShowRageAttackRangeAsync(263, It.Is<IEnumerable<IAttackable>>(t => t.Contains(monster))), Times.Once);
     }
 
-    private static Monster CreateMonster(Player player, Point position)
+    /// <summary>
+    /// Tests that a summon next to the target is spared, because a hit on it counts as an attack on its owner.
+    /// </summary>
+    [Test]
+    public async ValueTask SummonsAreNoAdditionalTargetsAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var target = CreateMonster(player, new Point(12, 10));
+        var summon = CreateMonster(player, new Point(13, 10), new SummonedMonsterIntelligence(player));
+
+        var targets = RageSkillAttackAction.SelectTargets(player, target, target.Position, new IAttackable[] { summon, target });
+
+        Assert.That(summon.SummonedBy, Is.SameAs(player));
+        Assert.That(targets, Is.EqualTo(new[] { target }));
+    }
+
+    private static Monster CreateMonster(Player player, Point position, INpcIntelligence? intelligence = null)
     {
         var def = new MonsterDefinition { ObjectKind = NpcObjectKind.Monster };
         def.Attributes.Add(new MonsterAttribute { AttributeDefinition = Stats.MaximumHealth, Value = 100 });
@@ -121,7 +137,7 @@ internal class RageSkillAttackTargetTest
             def,
             map,
             NullDropGenerator.Instance,
-            new Mock<INpcIntelligence>().Object,
+            intelligence ?? new Mock<INpcIntelligence>().Object,
             player.GameContext.PlugInManager,
             player.GameContext.PathFinderPool);
         monster.Initialize();

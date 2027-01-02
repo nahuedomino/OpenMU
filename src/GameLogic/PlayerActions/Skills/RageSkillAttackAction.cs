@@ -5,6 +5,7 @@
 namespace MUnique.OpenMU.GameLogic.PlayerActions.Skills;
 
 using System.Runtime.CompilerServices;
+using MUnique.OpenMU.GameLogic.NPC;
 using MUnique.OpenMU.GameLogic.Views;
 using MUnique.OpenMU.GameLogic.Views.World;
 using MUnique.OpenMU.Pathfinding;
@@ -195,6 +196,7 @@ public class RageSkillAttackAction
             candidates
                 .Where(t => t != explicitTarget && t != player)
                 .Where(t => t is not Player)
+                .Where(t => t is not Monster { SummonedBy: not null }) // a hit on a summon counts as an attack on its owner
                 .OrderBy(t => t.GetDistanceTo(searchCenter))
                 .Take(MaximumTargetsPerAttack - targets.Count));
         return targets;
