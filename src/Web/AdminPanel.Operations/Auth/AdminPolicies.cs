@@ -39,6 +39,11 @@ internal static class AdminPolicies
     internal const string AuthenticatedCashShop = "Admin.AuthenticatedCashShop";
 
     /// <summary>
+    /// Requires an authenticated caller with the <see cref="Persistence.AdminAuth.AdminRoles.Companion"/> role, even when the panel login is off.
+    /// </summary>
+    internal const string AuthenticatedCompanion = "Admin.AuthenticatedCompanion";
+
+    /// <summary>
     /// The policy which needs an API key with the viewer role.
     /// The login cookie of the admin panel isn't accepted: the policy names the API key
     /// scheme itself, so an endpoint only names the policy.

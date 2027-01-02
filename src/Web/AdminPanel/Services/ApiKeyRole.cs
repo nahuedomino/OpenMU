@@ -31,4 +31,9 @@ public enum ApiKeyRole
     /// The <see cref="AdminRoles.CashShop"/> role, which only allows to grant cash shop coins.
     /// </summary>
     CashShop,
+
+    /// <summary>
+    /// The <see cref="AdminRoles.Companion"/> role, which only allows to read the characters of an account and to assign their points.
+    /// </summary>
+    Companion,
 }

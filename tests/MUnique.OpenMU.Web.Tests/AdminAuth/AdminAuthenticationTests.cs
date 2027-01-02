@@ -334,7 +334,7 @@ public class AdminAuthenticationTests
     [Test]
     public void EffectiveRolesIncludeTheLessPrivilegedOnes()
     {
-        Assert.That(AdminRoles.GetEffectiveRoles(AdminRoles.Administrator), Is.EquivalentTo(new[] { AdminRoles.Viewer, AdminRoles.Operator, AdminRoles.Administrator, AdminRoles.CashShop }));
+        Assert.That(AdminRoles.GetEffectiveRoles(AdminRoles.Administrator), Is.EquivalentTo(new[] { AdminRoles.Viewer, AdminRoles.Operator, AdminRoles.Administrator, AdminRoles.CashShop, AdminRoles.Companion }));
         Assert.That(AdminRoles.GetEffectiveRoles(AdminRoles.Operator), Is.EquivalentTo(new[] { AdminRoles.Viewer, AdminRoles.Operator }));
         Assert.That(AdminRoles.GetEffectiveRoles(AdminRoles.Viewer), Is.EquivalentTo(new[] { AdminRoles.Viewer }));
         Assert.That(AdminRoles.GetEffectiveRoles("Unknown"), Is.Empty);
@@ -503,7 +503,7 @@ public class AdminAuthenticationTests
             .Select(c => c.Value)
             .ToList();
 
-        Assert.That(roles, Is.EquivalentTo(new[] { AdminRoles.Viewer, AdminRoles.Operator, AdminRoles.Administrator, AdminRoles.CashShop }));
+        Assert.That(roles, Is.EquivalentTo(new[] { AdminRoles.Viewer, AdminRoles.Operator, AdminRoles.Administrator, AdminRoles.CashShop, AdminRoles.Companion }));
         Assert.That(
             claims.Any(c => c.Type == AdminAuthenticationDefaults.AuthenticationMethodClaimType
                             && c.Value == AdminAuthenticationDefaults.MultiFactorAuthenticationMethod),

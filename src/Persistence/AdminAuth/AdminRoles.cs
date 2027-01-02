@@ -36,6 +36,12 @@ public static class AdminRoles
     public static string CashShop => "CashShop";
 
     /// <summary>
+    /// Gets the role which only allows to read the characters of a given account and to assign their free level up
+    /// points, e.g. for a companion app. It's implied by <see cref="Administrator"/>.
+    /// </summary>
+    public static string Companion => "Companion";
+
+    /// <summary>
     /// Gets all defined roles which build up on each other, from the least to the most privileged one.
     /// </summary>
     public static IReadOnlyList<string> All { get; } = Enum.GetNames<AdminRole>();
@@ -57,6 +63,12 @@ public static class AdminRoles
             yield break;
         }
 
+        if (string.Equals(role, Companion, StringComparison.OrdinalIgnoreCase))
+        {
+            yield return Companion;
+            yield break;
+        }
+
         if (!Enum.TryParse<AdminRole>(role, out var parsedRole) || !Enum.IsDefined(parsedRole))
         {
             yield break;
@@ -73,6 +85,7 @@ public static class AdminRoles
         if (parsedRole == AdminRole.Administrator)
         {
             yield return CashShop;
+            yield return Companion;
         }
     }
 }
