@@ -119,6 +119,7 @@ public sealed class CombatHandler
     private readonly MovementHandler _movementHandler;
     private readonly ConditionalSkillSlot[] _conditionalSkillSlots;
     private readonly OfflineAreaHits _areaHits;
+    private readonly OfflineRageAttack _rageAttack;
 
     private IAttackable? _currentTarget;
     private int _nearbyMonsterCount;
@@ -148,6 +149,7 @@ public sealed class CombatHandler
         this._config = config;
         this._movementHandler = movementHandler;
         this._areaHits = new OfflineAreaHits(player, this.IsMonsterAttackable);
+        this._rageAttack = new OfflineRageAttack(player);
         this._conditionalSkillSlots = config is null ? [] :
         [
             new ConditionalSkillSlot(config.ActivationSkill1Id, config.Skill1UseTimer, config.DelayMinSkill1, config.Skill1UseCondition, config.Skill1ConditionAttacking, config.Skill1SubCondition),
@@ -169,7 +171,7 @@ public sealed class CombatHandler
     /// <summary>
     /// Gets a value indicating whether <see cref="PerformFollowUpHitsAsync"/> has something to do.
     /// </summary>
-    public bool HasDueFollowUpHits => this._areaHits.IsAnyDue;
+    public bool HasDueFollowUpHits => this._areaHits.IsAnyDue || this._rageAttack.IsAnyDue;
 
     /// <summary>
     /// Gets the hunting range in tiles.
@@ -285,6 +287,7 @@ public sealed class CombatHandler
     public void AdvanceTick()
     {
         this._areaHits.AdvanceTick();
+        this._rageAttack.AdvanceTick();
         if (this._swingTicks > 0)
         {
             this._swingTicks--;
@@ -294,7 +297,11 @@ public sealed class CombatHandler
     /// <summary>
     /// Applies the delayed hits of previous casts which are due, e.g. the second hit of Evil Spirit.
     /// </summary>
-    public ValueTask PerformFollowUpHitsAsync() => this._areaHits.ApplyDueHitsAsync();
+    public async ValueTask PerformFollowUpHitsAsync()
+    {
+        await this._areaHits.ApplyDueHitsAsync().ConfigureAwait(false);
+        await this._rageAttack.ApplyDueHitsAsync().ConfigureAwait(false);
+    }
 
     /// <summary>
     /// Attacks between two regular ticks, when the last attack is over and a target is already in range.
@@ -587,6 +594,10 @@ public sealed class CombatHandler
         if (skill.SkillType is SkillType.AreaSkillAutomaticHits or SkillType.AreaSkillExplicitTarget or SkillType.AreaSkillExplicitHits)
         {
             await this.ExecuteAreaSkillAttackAsync(target, skillEntry, isCombo).ConfigureAwait(false);
+        }
+        else if (!this.IsBot && OfflineRageAttack.IsRageAttack(skill))
+        {
+            await this._rageAttack.PerformAsync(target, skillEntry).ConfigureAwait(false);
         }
         else
         {
