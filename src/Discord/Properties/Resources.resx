@@ -323,6 +323,18 @@
   <data name="Dm_LoginAttempt" xml:space="preserve">
     <value>Somebody tried to log into your account on {0}, while you were logged in. If it wasn't you, change your password.</value>
   </data>
+  <data name="Dm_OfflevelDied" xml:space="preserve">
+    <value>{0} died, so offlevel stopped after {1} h {2} min. Level {3} (+{4}).</value>
+  </data>
+  <data name="Dm_OfflevelEnded" xml:space="preserve">
+    <value>The offlevel of {0} stopped after {1} h {2} min. Level {3} (+{4}).</value>
+  </data>
+  <data name="Dm_OfflevelMaximumDuration" xml:space="preserve">
+    <value>{0} reached the maximum offlevel time of {1} h {2} min. Level {3} (+{4}).</value>
+  </data>
+  <data name="Dm_OfflevelOutOfMoney" xml:space="preserve">
+    <value>{0} ran out of Zen for the MU Helper, so offlevel stopped after {1} h {2} min. Level {3} (+{4}).</value>
+  </data>
   <data name="Event_CastleSiege_Description" xml:space="preserve">
     <value>The battle for the castle in the game. Guilds register for it in the game.</value>
   </data>
@@ -442,6 +454,9 @@
   </data>
   <data name="Notify_Type_Login" xml:space="preserve">
     <value>Login attempts</value>
+  </data>
+  <data name="Notify_Type_Offlevel" xml:space="preserve">
+    <value>offlevel stopped</value>
   </data>
   <data name="Online_ServerLine" xml:space="preserve">
     <value>{0}: **{1}** / {2}</value>

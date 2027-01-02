@@ -32,5 +32,6 @@ using System.Text.Json.Serialization;
 [JsonDerivedType(typeof(ChatMessageEvent), nameof(ChatMessageEvent))]
 [JsonDerivedType(typeof(AccountLoginBlockedEvent), nameof(AccountLoginBlockedEvent))]
 [JsonDerivedType(typeof(LetterReceivedEvent), nameof(LetterReceivedEvent))]
+[JsonDerivedType(typeof(OfflineSessionEndedEvent), nameof(OfflineSessionEndedEvent))]
 [JsonDerivedType(typeof(PlayerEnteredGameEvent), nameof(PlayerEnteredGameEvent))]
 public abstract record GameEvent(byte ServerId, DateTime TimestampUtc);

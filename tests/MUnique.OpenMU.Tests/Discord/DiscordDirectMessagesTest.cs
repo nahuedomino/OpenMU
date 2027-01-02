@@ -110,6 +110,27 @@ public class DiscordDirectMessagesTest
         Assert.That(invisibleMessages, Is.Empty);
     }
 
+    /// <summary>
+    /// Tests the direct message about the end of an offline leveling session, which is opt-in.
+    /// </summary>
+    /// <param name="reason">The reason.</param>
+    /// <param name="expected">The expected message.</param>
+    [TestCase(OfflineSessionEndReason.Died, "Hero died, so offlevel stopped after 26 h 5 min. Level 390 (+3).")]
+    [TestCase(OfflineSessionEndReason.OutOfMoney, "Hero ran out of Zen for the MU Helper, so offlevel stopped after 26 h 5 min. Level 390 (+3).")]
+    [TestCase(OfflineSessionEndReason.MaximumDuration, "Hero reached the maximum offlevel time of 26 h 5 min. Level 390 (+3).")]
+    [TestCase(OfflineSessionEndReason.Unknown, "The offlevel of Hero stopped after 26 h 5 min. Level 390 (+3).")]
+    public async Task EndOfOfflineSessionIsReportedAsync(OfflineSessionEndReason reason, string expected)
+    {
+        var ended = new OfflineSessionEndedEvent(0, DateTime.UtcNow, "hero", "Hero", reason, new TimeSpan(26, 5, 0), 390, 3);
+        Assert.That(await this._directMessages.GetMessagesAsync(ended).ConfigureAwait(false), Is.Empty);
+
+        await this.TurnOnAsync(AccountNotificationTypes.OfflineSessionEnded).ConfigureAwait(false);
+
+        var messages = await this._directMessages.GetMessagesAsync(ended).ConfigureAwait(false);
+        Assert.That(messages.Single().UserId, Is.EqualTo(HeroUser));
+        Assert.That(messages.Single().Embed.Description, Is.EqualTo(expected));
+    }
+
     private Task TurnOnAsync(AccountNotificationTypes type)
     {
         return this._linkService.SetNotificationByUserAsync(AccountLinkService.DiscordProvider, HeroUser.ToString(CultureInfo.InvariantCulture), type, true).AsTask();

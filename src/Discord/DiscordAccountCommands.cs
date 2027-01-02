@@ -152,6 +152,11 @@ public sealed class DiscordAccountCommands
                 names.Add(DiscordCommands.GetText(this._culture, nameof(Resources.Notify_Type_Friend)));
             }
 
+            if (types.HasFlag(AccountNotificationTypes.OfflineSessionEnded))
+            {
+                names.Add(DiscordCommands.GetText(this._culture, nameof(Resources.Notify_Type_Offlevel)));
+            }
+
             var list = names.Count > 0 ? string.Join(", ", names) : DiscordCommands.GetText(this._culture, nameof(Resources.Notify_None));
             return this.Answer(nameof(Resources.Notify_Changed), [], list).Embed;
         }

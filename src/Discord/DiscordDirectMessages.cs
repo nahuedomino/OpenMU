@@ -70,12 +70,27 @@ public sealed class DiscordDirectMessages
                     return await this.CreateAsync(accountId, AccountNotificationTypes.LetterReceived, nameof(Resources.Dm_LetterReceived), DiscordMessageFormatter.Escape(letter.ReceiverName), DiscordMessageFormatter.Escape(letter.SenderName), DiscordMessageFormatter.Escape(letter.Subject)).ConfigureAwait(false);
                 }
 
+            case OfflineSessionEndedEvent ended:
+                {
+                    using var context = this._createContext();
+                    var accountId = await context.GetAccountIdByLoginNameAsync(ended.LoginName).ConfigureAwait(false);
+                    return await this.CreateAsync(accountId, AccountNotificationTypes.OfflineSessionEnded, GetResourceKey(ended.Reason), DiscordMessageFormatter.Escape(ended.CharacterName), (int)ended.Duration.TotalHours, ended.Duration.Minutes, ended.Level, ended.GainedLevels).ConfigureAwait(false);
+                }
+
             case PlayerEnteredGameEvent entered:
                 return await this.GetFriendOnlineMessagesAsync(entered).ConfigureAwait(false);
             default:
                 return [];
         }
     }
+
+    private static string GetResourceKey(OfflineSessionEndReason reason) => reason switch
+    {
+        OfflineSessionEndReason.Died => nameof(Resources.Dm_OfflevelDied),
+        OfflineSessionEndReason.OutOfMoney => nameof(Resources.Dm_OfflevelOutOfMoney),
+        OfflineSessionEndReason.MaximumDuration => nameof(Resources.Dm_OfflevelMaximumDuration),
+        _ => nameof(Resources.Dm_OfflevelEnded),
+    };
 
     private async ValueTask<IReadOnlyList<(ulong UserId, DiscordEmbed Embed)>> GetFriendOnlineMessagesAsync(PlayerEnteredGameEvent entered)
     {

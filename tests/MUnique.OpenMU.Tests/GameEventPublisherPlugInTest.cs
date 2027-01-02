@@ -56,6 +56,7 @@ public class GameEventPublisherPlugInTest
         new ChatMessageEvent(1, DateTime.UtcNow, GameChatChannel.Alliance, 7, "Hero", "Hello"),
         new AccountLoginBlockedEvent(1, DateTime.UtcNow, "hero"),
         new LetterReceivedEvent(1, DateTime.UtcNow, "Hero", "Elf", "Hello"),
+        new OfflineSessionEndedEvent(1, DateTime.UtcNow, "hero", "Hero", OfflineSessionEndReason.Died, TimeSpan.FromHours(3), 400, 2),
         new PlayerEnteredGameEvent(1, DateTime.UtcNow, Guid.NewGuid(), "Hero"),
         new CastleSiegeStateChangedEvent(1, DateTime.UtcNow, "Notify", "Ready", DateTime.UtcNow.AddHours(1), null, DateTime.UtcNow.AddHours(1), DateTime.UtcNow.AddHours(3)),
     };

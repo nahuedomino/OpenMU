@@ -29,4 +29,9 @@ public enum AccountNotificationTypes
     /// A friend of a character of the account entered the game.
     /// </summary>
     FriendOnline = 4,
+
+    /// <summary>
+    /// An offline leveling session of the account ended by itself, e.g. because the character died.
+    /// </summary>
+    OfflineSessionEnded = 8,
 }

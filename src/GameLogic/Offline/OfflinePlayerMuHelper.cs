@@ -5,6 +5,7 @@
 namespace MUnique.OpenMU.GameLogic.Offline;
 
 using System.Threading;
+using MUnique.OpenMU.Interfaces;
 
 /// <summary>
 /// Server-side intelligence that drives an <see cref="OfflinePlayer"/> after the real
@@ -224,7 +225,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         {
             if (this._player.Account?.LoginName is { } loginName)
             {
-                await this._player.GameContext.OfflinePlayerManager.StopAsync(loginName).ConfigureAwait(false);
+                await this._player.GameContext.OfflinePlayerManager.StopAsync(loginName, OfflineSessionEndReason.OutOfMoney).ConfigureAwait(false);
             }
 
             return;
@@ -305,7 +306,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             if (this._player.Account?.LoginName is { } loginName)
             {
                 this._player.Logger.LogInformation("Offline player died and successfully respawned. Stopping session for {0}.", loginName);
-                await this._player.GameContext.OfflinePlayerManager.StopAsync(loginName).ConfigureAwait(false);
+                await this._player.GameContext.OfflinePlayerManager.StopAsync(loginName, OfflineSessionEndReason.Died).ConfigureAwait(false);
             }
 
             return true;

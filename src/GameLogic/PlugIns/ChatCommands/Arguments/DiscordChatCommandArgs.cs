@@ -37,6 +37,6 @@ public class DiscordChatCommandArgs : ArgumentsBase
     /// Gets or sets the type of the direct messages, which is turned on or off by the <see cref="NotifyAction"/>.
     /// </summary>
     [Argument("type", false)]
-    [ValidValues(AccountNotificationKeywords.LoginAttempt, AccountNotificationKeywords.LetterReceived, AccountNotificationKeywords.FriendOnline)]
+    [ValidValues(AccountNotificationKeywords.LoginAttempt, AccountNotificationKeywords.LetterReceived, AccountNotificationKeywords.FriendOnline, AccountNotificationKeywords.OfflineSessionEnded)]
     public string? Type { get; set; }
 }

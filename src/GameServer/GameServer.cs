@@ -350,7 +350,7 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
     {
         if (this._gameContext.OfflinePlayerManager.IsActive(accountName))
         {
-            await this._gameContext.OfflinePlayerManager.StopAsync(accountName).ConfigureAwait(false);
+            await this._gameContext.OfflinePlayerManager.StopAsync(accountName, OfflineSessionEndReason.Requested).ConfigureAwait(false);
             return true;
         }
 

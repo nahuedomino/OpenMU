@@ -745,6 +745,42 @@ namespace MUnique.OpenMU.Discord.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to {0} died, so offlevel stopped after {1} h {2} min. Level {3} (+{4})..
+        /// </summary>
+        public static string Dm_OfflevelDied {
+            get {
+                return ResourceManager.GetString("Dm_OfflevelDied", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The offlevel of {0} stopped after {1} h {2} min. Level {3} (+{4})..
+        /// </summary>
+        public static string Dm_OfflevelEnded {
+            get {
+                return ResourceManager.GetString("Dm_OfflevelEnded", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} reached the maximum offlevel time of {1} h {2} min. Level {3} (+{4})..
+        /// </summary>
+        public static string Dm_OfflevelMaximumDuration {
+            get {
+                return ResourceManager.GetString("Dm_OfflevelMaximumDuration", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} ran out of Zen for the MU Helper, so offlevel stopped after {1} h {2} min. Level {3} (+{4})..
+        /// </summary>
+        public static string Dm_OfflevelOutOfMoney {
+            get {
+                return ResourceManager.GetString("Dm_OfflevelOutOfMoney", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The battle for the castle in the game. Guilds register for it in the game..
         /// </summary>
         public static string Event_CastleSiege_Description {
@@ -1146,6 +1182,15 @@ namespace MUnique.OpenMU.Discord.Properties {
         public static string Notify_Type_Login {
             get {
                 return ResourceManager.GetString("Notify_Type_Login", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to offlevel stopped.
+        /// </summary>
+        public static string Notify_Type_Offlevel {
+            get {
+                return ResourceManager.GetString("Notify_Type_Offlevel", resourceCulture);
             }
         }
         

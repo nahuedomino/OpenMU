@@ -7,6 +7,7 @@ namespace MUnique.OpenMU.GameLogic.Offline;
 using MUnique.OpenMU.GameLogic.Attributes;
 using MUnique.OpenMU.GameLogic.MuHelper;
 using MUnique.OpenMU.GameLogic.Views.Login;
+using MUnique.OpenMU.Interfaces;
 
 /// <summary>
 /// Manages active <see cref="OfflinePlayer"/> sessions.
@@ -75,7 +76,15 @@ public sealed class OfflinePlayerManager
     /// Stops and removes the offline session for the given account if one exists.
     /// </summary>
     /// <param name="loginName">The account login name.</param>
-    public async ValueTask StopAsync(string loginName)
+    public ValueTask StopAsync(string loginName) => this.StopAsync(loginName, OfflineSessionEndReason.Unknown);
+
+    /// <summary>
+    /// Stops and removes the offline session for the given account if one exists, and publishes that it ended,
+    /// unless that was requested.
+    /// </summary>
+    /// <param name="loginName">The account login name.</param>
+    /// <param name="reason">The reason why the session ends.</param>
+    public async ValueTask StopAsync(string loginName, OfflineSessionEndReason reason)
     {
         if (!this._activePlayers.TryRemove(loginName, out var offlinePlayer))
         {
@@ -83,6 +92,8 @@ public sealed class OfflinePlayerManager
             return;
         }
 
+        // Before the player leaves the game, because its character isn't available afterwards.
+        var endedEvent = CreateEndedEvent(offlinePlayer, loginName, reason);
         try
         {
             await offlinePlayer.StopAsync().ConfigureAwait(false);
@@ -95,6 +106,11 @@ public sealed class OfflinePlayerManager
         {
             await offlinePlayer.GameContext.RemovePlayerAsync(offlinePlayer).ConfigureAwait(false);
             await offlinePlayer.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (endedEvent is not null && offlinePlayer.GameContext is IGameServerContext gameServerContext)
+        {
+            await PublishAsync(gameServerContext, endedEvent, offlinePlayer.Logger).ConfigureAwait(false);
         }
     }
 
@@ -125,6 +141,37 @@ public sealed class OfflinePlayerManager
     /// </remarks>
     internal bool TryAdd(string loginName, OfflinePlayer offlinePlayer)
         => this._activePlayers.TryAdd(loginName, offlinePlayer);
+
+    /// <summary>
+    /// Creates the event about the end of a session.
+    /// </summary>
+    /// <returns>The event; <c>null</c>, if nobody needs to know: the end was requested, or it's a bot.</returns>
+    private static OfflineSessionEndedEvent? CreateEndedEvent(OfflinePlayer player, string loginName, OfflineSessionEndReason reason)
+    {
+        if (reason == OfflineSessionEndReason.Requested
+            || player.Account?.IsBot != false
+            || player.SelectedCharacter is not { } character
+            || player.GameContext is not IGameServerContext gameServerContext)
+        {
+            return null;
+        }
+
+        var now = DateTime.UtcNow;
+        return new OfflineSessionEndedEvent(gameServerContext.Id, now, loginName, character.Name, reason, now - player.StartTimestamp, player.TotalLevel, player.GainedLevels);
+    }
+
+    private static async ValueTask PublishAsync(IGameServerContext gameServerContext, OfflineSessionEndedEvent endedEvent, ILogger logger)
+    {
+        try
+        {
+            await gameServerContext.EventPublisher.GameEventAsync(endedEvent).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // The session ended anyway; a failing notification must not break e.g. a login.
+            logger.LogWarning(ex, "Couldn't publish the end of the offline session of {LoginName}.", endedEvent.LoginName);
+        }
+    }
 
     private async ValueTask TransitionToOfflineAsync(Player realPlayer)
     {

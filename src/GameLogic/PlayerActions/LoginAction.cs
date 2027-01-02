@@ -358,7 +358,7 @@ public class LoginAction
 
         try
         {
-            await player.GameContext.OfflinePlayerManager.StopAsync(username).ConfigureAwait(false);
+            await player.GameContext.OfflinePlayerManager.StopAsync(username, OfflineSessionEndReason.Requested).ConfigureAwait(false);
             var account = await player.PersistenceContext.GetAccountByLoginNameAsync(username).ConfigureAwait(false);
             if (account is null)
             {

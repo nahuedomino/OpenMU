@@ -5,6 +5,7 @@
 namespace MUnique.OpenMU.GameLogic.Offline;
 
 using MUnique.OpenMU.DataModel.Entities;
+using MUnique.OpenMU.GameLogic.Attributes;
 using MUnique.OpenMU.GameLogic.MuHelper;
 using MUnique.OpenMU.GameLogic.Views;
 using MUnique.OpenMU.Pathfinding;
@@ -73,6 +74,9 @@ public class OfflinePlayer : Player
     /// <summary>See <see cref="TryGetDeathSiteToAvoid"/>; immutable and written atomically, like <see cref="_revenge"/>.</summary>
     private volatile DeathSite? _deathSiteToAvoid;
 
+    private int _startLevel;
+    private long _startExperience;
+
     /// <summary>
     /// Gets or sets a check whether the player should still wait before it starts to hunt. While it returns
     /// <c>true</c>, the player buffs and heals, but doesn't attack, walk or pick up items. It isn't asked anymore
@@ -98,6 +102,21 @@ public class OfflinePlayer : Player
     /// Gets the start timestamp of the offline session.
     /// </summary>
     public DateTime StartTimestamp { get; internal set; }
+
+    /// <summary>
+    /// Gets the levels, including master levels, which the character gained since the start of the session.
+    /// </summary>
+    public int GainedLevels => Math.Max(0, this.TotalLevel - this._startLevel);
+
+    /// <summary>
+    /// Gets the experience, including master experience, which the character gained since the start of the session.
+    /// </summary>
+    public long GainedExperience => Math.Max(0, GetTotalExperience(this.SelectedCharacter) - this._startExperience);
+
+    /// <summary>
+    /// Gets the level of the character, including its master level.
+    /// </summary>
+    public int TotalLevel => this.Level + (int)(this.Attributes?[Stats.MasterLevel] ?? 0);
 
     /// <summary>
     /// Gets or sets the position the intelligence hunts around. For a plain offline player this is
@@ -205,6 +224,8 @@ public class OfflinePlayer : Player
             await this.AdvanceToCharacterSelectionStateAsync().ConfigureAwait(false);
 
             await this.SetupCharacterAsync(character).ConfigureAwait(false);
+            this._startLevel = this.TotalLevel;
+            this._startExperience = GetTotalExperience(character);
 
             await this.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
 
@@ -457,6 +478,9 @@ public class OfflinePlayer : Player
         this._intelligence = new OfflinePlayerMuHelper(this);
         this._intelligence.Start();
     }
+
+    private static long GetTotalExperience(Character? character)
+        => (character?.Experience ?? 0) + (character?.MasterExperience ?? 0);
 
     private async ValueTask AdvanceToCharacterSelectionStateAsync()
     {
